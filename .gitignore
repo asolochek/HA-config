@@ -15,7 +15,8 @@ coordinator_backup.json
 state.json
 image
 custom_components
-.storage
+.storage/*
+!.storage/lovelace.dashboard_new
 www/community
 *.backup
 node-red/package-lock.json
