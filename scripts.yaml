@@ -56,6 +56,7 @@ all_lights_off:
       - light.living_room_lights
       - light.kitchen_stove_hood_light_enable
       - light.office_closet_lights
+      - light.bedroom_closet_light
   - action: light.turn_off
     metadata: {}
     data: {}
