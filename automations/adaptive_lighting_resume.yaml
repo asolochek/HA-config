@@ -1,0 +1,108 @@
+# Adaptive Lighting only implements half of take_over_control: it pauses
+# adaptation when a light is changed by hand, but nothing ever un-pauses it
+# again except turning the light off and back on. The autoreset timer used to
+# do it on a 5 minute delay, but that also undid deliberate dimming, so
+# autoreset_control_seconds is now 0 on every zone.
+#
+# This automation supplies the missing half. Every zone runs
+# take_over_control_mode: pause_changed, so the brightness pause and the colour
+# pause are tracked independently and can be cleared independently:
+#   back to white          -> clear the colour pause, keep any dim
+#   back to full brightness -> clear the brightness pause, keep any colour
+#   both                   -> clear everything and re-adapt immediately
+- id: adaptive_lighting_resume_on_white_or_full
+  alias: Adaptive Lighting - Resume adapting on white or full brightness
+  description: >-
+    Clears Adaptive Lighting's manual-control pause for a managed light when it
+    is returned to white (color_temp) or to full brightness, so that attribute
+    starts adapting again.
+  mode: queued
+  max: 20
+  triggers:
+  - trigger: state
+    attribute: color_mode
+    to:
+    - color_temp
+    - white
+    # Held, for the same aggregate-wobble reason as the brightness trigger.
+    for: "00:00:05"
+    entity_id: &managed_lights
+    - light.hallway_lights
+    - light.kitchen_lights
+    - light.laundry_room_light
+    - light.bedroom_lamps
+    - light.living_room_lights
+    - light.office_ceiling
+    - light.office_bench_lights
+    - light.office_desk_lights
+    - light.office_closet_lights
+    - light.bedroom_closet_light
+    - light.bedroom_ceiling
+  - trigger: numeric_state
+    attribute: brightness
+    above: 253
+    # Sustained, not instantaneous. Several of these entities are Zigbee GROUPS
+    # whose brightness is an aggregate over their members. While the room is
+    # being dimmed - especially with one bulb tracking coarsely, as Kitchen
+    # Ceiling 1-2 does - the aggregate wobbles wildly: 61, 91, 255, 142, 237,
+    # 255 inside one second on 2026-09-18. Without a hold time a momentary
+    # spike reads as "returned to full", clears Adaptive Lighting's pause, and
+    # the room snaps back to 100% seconds after being dimmed.
+    for: "00:00:05"
+    entity_id: *managed_lights
+  conditions:
+  # Only act on a light Adaptive Lighting has actually paused. This is also the
+  # loop guard: without it, Adaptive Lighting's own adaptations would retrigger
+  # this automation. Group entities are checked alongside their members because
+  # expand_light_groups means AL tracks the expanded light, not the group.
+  - condition: template
+    value_template: >-
+      {% set switches = [
+           'switch.adaptive_lighting_bedroom',
+           'switch.adaptive_lighting_bedroom_lamp',
+           'switch.adaptive_lighting_hallway',
+           'switch.adaptive_lighting_kitchen',
+           'switch.adaptive_lighting_living_room',
+           'switch.adaptive_lighting_office'] %}
+      {% set paused = switches | map('state_attr', 'manual_control')
+                               | reject('none') | sum(start=[]) %}
+      {% set candidates = [trigger.entity_id]
+                          + (state_attr(trigger.entity_id, 'entity_id') or []) %}
+      {{ candidates | select('in', paused) | list | count > 0 }}
+  actions:
+  - variables:
+      light: '{{ trigger.entity_id }}'
+      is_white: >-
+        {{ state_attr(trigger.entity_id, 'color_mode') in ['color_temp', 'white'] }}
+      at_full: >-
+        {{ (state_attr(trigger.entity_id, 'brightness') | int(0)) >= 254 }}
+  - choose:
+    # White and full: nothing is being held any more. manual_control: false
+    # clears both flags and forces an adaptation immediately.
+    - conditions: '{{ is_white and at_full }}'
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          lights: '{{ light }}'
+          manual_control: false
+    # White but still dimmed: keep the dim, resume colour only. Setting a flag
+    # does not re-adapt, so push the colour explicitly without touching
+    # brightness.
+    - conditions: '{{ is_white and not at_full }}'
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          lights: '{{ light }}'
+          manual_control: brightness
+      - action: adaptive_lighting.apply
+        data:
+          lights: '{{ light }}'
+          adapt_brightness: false
+          adapt_color: true
+    # Full brightness but still a colour: keep the colour, resume brightness.
+    - conditions: '{{ not is_white and at_full }}'
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          lights: '{{ light }}'
+          manual_control: color

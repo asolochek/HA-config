@@ -1,0 +1,59 @@
+# The Office Closet Lights are a Govee H6056 on the Govee2MQTT bridge, not a
+# Zigbee device, so they cannot join Zigbee group 12269 (0x2fed) that the
+# Lutron Aurora dimmer groupcasts to. The five Zigbee lights in that group
+# respond to the knob directly, bulb-to-bulb, with no hub involved - the
+# closet light has to be driven by Home Assistant to keep up.
+#
+# Office Desk Lights is used as the reference member: it is the most reliable
+# light in the room and the router the dimmer joined through, so it is the
+# least likely to be the one that dropped off.
+- id: office_closet_mirror_aurora
+  alias: Office Closet Lights - Mirror the Aurora-bound office lights
+  description: >-
+    Keeps the Govee closet lights in step with the Zigbee office lights that
+    the Lutron Aurora dims directly, since they cannot be in the Zigbee group.
+  mode: restart
+  triggers:
+  - trigger: state
+    id: brightness
+    entity_id: light.office_desk_lights
+    attribute: brightness
+  - trigger: state
+    id: turned_off
+    entity_id: light.office_desk_lights
+    to: 'off'
+  - trigger: state
+    id: turned_on
+    entity_id: light.office_desk_lights
+    to: 'on'
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: turned_off
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.office_closet_lights
+    - conditions:
+      - condition: trigger
+        id: [brightness, turned_on]
+      # Only act once they have actually diverged. Adaptive Lighting already
+      # drives the closet light on its own 90s cycle, so without this the
+      # mirror would fire a redundant command every time it adapts.
+      - condition: template
+        value_template: >-
+          {{ state_attr('light.office_desk_lights', 'brightness') is not none
+             and (
+               state_attr('light.office_closet_lights', 'brightness') is none
+               or ((state_attr('light.office_desk_lights', 'brightness') | int(0))
+                   - (state_attr('light.office_closet_lights', 'brightness') | int(0)))
+                  | abs > 8
+             ) }}
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.office_closet_lights
+        data:
+          brightness: >-
+            {{ state_attr('light.office_desk_lights', 'brightness') | int(0) }}

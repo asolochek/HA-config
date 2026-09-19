@@ -146,50 +146,35 @@ adapt_all_lights:
       - switch.adaptive_lighting_sleep_mode_kitchen
       - switch.adaptive_lighting_sleep_mode_office
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      lights:
-      - light.living_room_ceiling
       entity_id: switch.adaptive_lighting_living_room
-      adapt_color: true
+      manual_control: false
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      entity_id: switch.adaptive_lighting_adapt_color_bedroom_lamp
+      entity_id: switch.adaptive_lighting_bedroom_lamp
+      manual_control: false
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      entity_id: switch.adaptive_lighting_adapt_color_kitchen
+      entity_id: switch.adaptive_lighting_kitchen
+      manual_control: false
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      entity_id: switch.adaptive_lighting_adapt_color_hallway
+      entity_id: switch.adaptive_lighting_hallway
+      manual_control: false
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      entity_id: switch.adaptive_lighting_adapt_color_office
+      entity_id: switch.adaptive_lighting_office
+      manual_control: false
     enabled: true
-  - action: adaptive_lighting.apply
+  - action: adaptive_lighting.set_manual_control
     data:
-      entity_id: switch.adaptive_lighting_adapt_color_bedroom
-    enabled: true
-  - action: switch.turn_on
-    data: {}
-    target:
-      entity_id:
-      - switch.adaptive_lighting_sleep_mode_living_room
-    enabled: true
-  - delay:
-      hours: 0
-      minutes: 0
-      seconds: 2
-      milliseconds: 0
-    enabled: true
-  - action: switch.turn_off
-    data: {}
-    target:
-      entity_id:
-      - switch.adaptive_lighting_sleep_mode_living_room
+      entity_id: switch.adaptive_lighting_bedroom
+      manual_control: false
     enabled: true
   mode: single
   icon: mdi:theme-light-dark
@@ -476,6 +461,18 @@ enable_all_adaptive_lights:
       - switch.adaptive_lighting_living_room
       - switch.adaptive_lighting_kitchen
       - switch.adaptive_lighting_office
+      - switch.adaptive_lighting_adapt_brightness_bedroom
+      - switch.adaptive_lighting_adapt_brightness_bedroom_lamp
+      - switch.adaptive_lighting_adapt_brightness_hallway
+      - switch.adaptive_lighting_adapt_brightness_living_room
+      - switch.adaptive_lighting_adapt_brightness_kitchen
+      - switch.adaptive_lighting_adapt_brightness_office
+      - switch.adaptive_lighting_adapt_color_bedroom
+      - switch.adaptive_lighting_adapt_color_bedroom_lamp
+      - switch.adaptive_lighting_adapt_color_hallway
+      - switch.adaptive_lighting_adapt_color_living_room
+      - switch.adaptive_lighting_adapt_color_kitchen
+      - switch.adaptive_lighting_adapt_color_office
     data: {}
   mode: single
   icon: mdi:sun-thermometer

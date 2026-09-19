@@ -1,0 +1,60 @@
+# TEMPORARY - remove once all five Aurora dimmers are bound.
+#
+# The Lutron Aurora only transmits to what it is bound to, and it sleeps too
+# hard to catch by hand - the wake window is about one second. The one moment
+# it reliably answers is right after it joins, so this fires the bind off the
+# bridge join/announce events with no human round-trip in the way.
+#
+# Bind to the room's GROUP, not to individual bulbs. Binding per-bulb burns a
+# binding table entry per cluster per bulb (nine entries for five bulbs in the
+# office), which appears to exhaust the table - later binds started returning
+# NOT_AUTHORIZED. It also makes on/off unreliable per-bulb, which desyncs the
+# room when one misses a frame. A group bind is two entries and one frame.
+#
+# Also pair the dimmer through a nearby bulb rather than the coordinator:
+#   zigbee2mqtt/bridge/request/permit_join {"time": 254, "device": "<a bulb>"}
+# The office one would not join at all until we routed it via Office Desk
+# Lights - the direct path to the coordinator was too marginal.
+- id: aurora_autobind_on_join
+  alias: TEMP - Auto-bind Lutron Aurora to its room group on join
+  description: >-
+    Binds a Lutron Aurora to its room's Zigbee group the moment it announces
+    itself to Zigbee2MQTT, inside the post-join wake window.
+  mode: restart
+  variables:
+    # Aurora IEEE -> the group that unit natively broadcasts to. Read this
+    # from the 'action_group' field of its first MQTT payload after joining;
+    # it is baked into each unit and differs per device (kitchen 15983,
+    # bedroom 15981). Binding to any other group makes most frames go out
+    # unaddressed and the dimming becomes intermittent.
+    aurora_groups:
+      '0xffff000fe7fd2662': Aurora Kitchen Native
+      '0xffff000fe7fd2660': Aurora Bedroom Native
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/bridge/event
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.payload_json.type in
+           ['device_joined', 'device_announce', 'device_interview']
+         and (trigger.payload_json.data.ieee_address | default('') | lower)
+             in aurora_groups }}
+  actions:
+  - variables:
+      ieee: '{{ trigger.payload_json.data.ieee_address | lower }}'
+      target_group: >-
+        {{ aurora_groups[trigger.payload_json.data.ieee_address | lower] }}
+  # Two attempts. Z2M takes ~20s per attempt (10s timeout per cluster), so
+  # these are spaced past that while the device may still be awake.
+  - repeat:
+      count: 2
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: zigbee2mqtt/bridge/request/device/bind
+          payload: >-
+            {"from": "{{ ieee }}", "to": "{{ target_group }}",
+             "clusters": ["genOnOff", "genLevelCtrl"]}
+      - delay:
+          seconds: 25

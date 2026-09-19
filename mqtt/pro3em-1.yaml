@@ -1,0 +1,116 @@
+
+# - name: "Main Panel Black Leg Power Test"
+#   state_topic: "shellies/pro3em-1/status/em1:0"
+#   unit_of_measurement: "W"
+#   device_class: power
+#   unique_id: "main_panel_black_leg_power_test"
+#   state_class: measurement
+#   value_template: "{{ value_json.act_power }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false"  
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"
+#     connections: [["mac", "0c:b8:15:fd:45:77"],
+#                   ["ip", "10.3.1.60"],
+#                   ["mac", "0c:b8:15:fd:45:74"]]
+
+
+# - name: "Main Panel Black Leg Energy Test"
+#   state_topic: "shellies/pro3em-1/status/em1data:0"
+#   unit_of_measurement: "kWh"
+#   device_class: energy
+#   unique_id: "main_panel_black_leg_energy_test"
+#   state_class: total_increasing
+#   value_template: "{{ value_json.total_act_energy / 1000 }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false" 
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"
+
+
+# - name: "Main Panel Red Leg Power Test"
+#   state_topic: "shellies/pro3em-1/status/em1:1"
+#   unit_of_measurement: "W"
+#   device_class: power
+#   unique_id: "main_panel_red_leg_power_test"
+#   state_class: measurement
+#   value_template: "{{ value_json.act_power }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false"
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"
+# - name: "Main Panel Red Leg Energy Test"
+#   state_topic: "shellies/pro3em-1/status/em1data:1"
+#   unit_of_measurement: "kWh"
+#   device_class: energy
+#   unique_id: "main_panel_red_leg_energy_test"
+#   state_class: total_increasing
+#   value_template: "{{ value_json.total_act_energy / 1000 }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false"     
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"
+# - name: "Garbage Disposal Power Test"
+#   state_topic: "shellies/pro3em-1/status/em1:2"
+#   unit_of_measurement: "W"
+#   device_class: power
+#   unique_id: "garbage_disposal_power_test"
+#   state_class: measurement
+#   value_template: "{{ value_json.act_power }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false"
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"
+# - name: "Garbage Disposal Energy Test"
+#   state_topic: "shellies/pro3em-1/status/em1data:2"
+#   unit_of_measurement: "kWh"
+#   device_class: energy
+#   unique_id: "garbage_disposal_energy_test"
+#   state_class: total_increasing
+#   value_template: "{{ value_json.total_act_energy / 1000 }}"
+#   availability:
+#     - topic: "shellies/pro3em-1/online"
+#       payload_available: "true"
+#       payload_not_available: "false"  
+#   device:
+#     identifiers: "shellies/pro3em-1"
+#     manufacturer: "Shelly"
+#     model: "Pro 3EM"
+#     name: "Main Panel Mains 18"
+#     sw_version: "1.6.2" # Update this with the actual firmware version
+#     configuration_url: "http://10.3.1.60"

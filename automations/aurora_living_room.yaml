@@ -1,0 +1,64 @@
+# Living room Lutron Aurora -> WLED relay.
+#
+# Unlike the other rooms, the living room lights are a WLED strip, not Zigbee,
+# so the dimmer cannot groupcast to them directly. Everything goes through
+# Home Assistant, which costs a round trip of latency but needs no groups and
+# no per-bulb binds - only the genLevelCtrl bind to the coordinator that Z2M's
+# own configure step adds on join.
+#
+# Press vs turn is distinguished by action_transition_time, verified across all
+# three paired dimmers over 479 events:
+#   0.7  -> only ever levels 0 or 255   = button press
+#   0.2  -> 105 distinct levels         = knob rotation
+#
+# Targets light.living_room_ceiling (the WLED entity) directly, NOT the
+# light.living_room_lights template that wraps it. Adaptive Lighting's
+# intercept rewrites a bare toggle into a turn_on carrying brightness and
+# color_temp_kelvin, and the template only ran its set_temperature handler in
+# response - writing a value into input_number.living_room_ceiling_color_temp
+# and never turning the strip on. Verified in automation trace
+# f51069ef6ae12f39c2b4e4cb336db8a9 on 2026-09-18.
+#
+# The press branch toggles against HA's current state rather than trusting
+# action_level. Z2M issue #31847: since 2.10.0 the Aurora stopped alternating
+# action_level reliably on presses, sending 255 on most of them. Toggling from
+# state sidesteps that entirely.
+- id: aurora_living_room_relay
+  alias: Living Room Aurora - relay to WLED
+  description: >-
+    Relays the living room Lutron Aurora's knob and button to the WLED strip,
+    which cannot be driven by Zigbee groupcast.
+  mode: restart
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Living Room Dimmer
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.payload_json.action is defined }}"
+  actions:
+  - variables:
+      tt: "{{ trigger.payload_json.action_transition_time | float(0) }}"
+      level: "{{ trigger.payload_json.action_level | int(-1) }}"
+  - choose:
+    # Button press - toggle, ignoring action_level (see #31847 above).
+    - conditions: "{{ tt > 0.5 }}"
+      sequence:
+      - action: light.toggle
+        target:
+          entity_id: light.living_room_ceiling
+    # Knob rotation - track the level. Level 0 means the knob is at the bottom
+    # of its travel, which the Aurora uses as off rather than as brightness 0.
+    - conditions: "{{ tt <= 0.5 and level >= 0 }}"
+      sequence:
+      - choose:
+        - conditions: "{{ level == 0 }}"
+          sequence:
+          - action: light.turn_off
+            target:
+              entity_id: light.living_room_ceiling
+        default:
+        - action: light.turn_on
+          target:
+            entity_id: light.living_room_ceiling
+          data:
+            brightness: "{{ level }}"

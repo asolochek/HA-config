@@ -1,0 +1,12 @@
+# Feeds the zigbee2mqtt-networkmap Lovelace card (installed via HACS).
+# The card publishes a request to zigbee2mqtt/bridge/request/networkmap and
+# Zigbee2MQTT answers on .../response/networkmap; this sensor holds that
+# response in its attributes for the card to render.
+#
+# Note: building the map floods the mesh with routing-table queries and takes
+# a minute or two on a 40-device network, so avoid running it mid-pairing.
+- name: Zigbee2mqtt Networkmap
+  state_topic: zigbee2mqtt/bridge/response/networkmap
+  value_template: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+  json_attributes_topic: zigbee2mqtt/bridge/response/networkmap
+  json_attributes_template: "{{ value_json.data.value | tojson }}"

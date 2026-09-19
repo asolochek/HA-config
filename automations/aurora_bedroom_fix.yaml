@@ -1,0 +1,37 @@
+# TEMPORARY - delete once the bedroom dimmer drives both ceiling bulbs.
+#
+# Rebuilds the unicast genLevelCtrl binds after the 2026-09-18 factory reset.
+# Z2M's stored binding table survived that reset and is therefore fiction - it
+# lists six binds that cannot exist on a factory-defaulted device. Z2M records
+# what it asked for and got an ack for, which repeatedly diverged from what the
+# device actually stored during this project.
+#
+# The binding table lives on the Aurora, so each bind is a ZDO request to a
+# sleeping device; manual attempts time out at 10s because human round-trip
+# latency exceeds the wake window. Z2M's configure step binds genLevelCtrl to
+# the coordinator, so every knob movement produces an MQTT message proving the
+# radio is awake - triggering off that lands the requests. Never prune that
+# coordinator bind.
+#
+# On/off comes from group 15981 membership, not from a bind, so no genOnOff
+# bind is created here - matching the hallway, which is the cleanest build.
+- id: aurora_bedroom_rebind_on_activity
+  alias: TEMP - Bedroom Aurora unicast level binds on knob activity
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Bedroom Dimmer
+  actions:
+  - repeat:
+      for_each:
+      - Bedroom Ceiling 1
+      - Bedroom Ceiling 2
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: zigbee2mqtt/bridge/request/device/bind
+          payload: >-
+            {"from": "0xffff000fe7fd2660", "to": "{{ repeat.item }}",
+             "clusters": ["genLevelCtrl"]}
+      - delay: {seconds: 11}

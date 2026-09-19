@@ -3440,6 +3440,25 @@
             }
           ],
           "title": "Environment"
+        },
+        {
+          "type": "panel",
+          "title": "Zigbee Map",
+          "path": "zigbee-map",
+          "icon": "mdi:sitemap",
+          "layout": {},
+          "cards": [
+            {
+              "type": "custom:zigbee2mqtt-networkmap",
+              "entity": "sensor.zigbee2mqtt_networkmap",
+              "mqtt_topic": "zigbee2mqtt/bridge/request/networkmap",
+              "mqtt_payload": {
+                "type": "raw",
+                "routes": true
+              },
+              "height": 1200
+            }
+          ]
         }
       ]
     }

@@ -1,0 +1,37 @@
+# TEMPORARY - delete once all four hallway bulbs have a unicast genLevelCtrl
+# bind from the hallway Aurora.
+#
+# Group membership (15989) alone gives reliable on/off but choppy dimming: a
+# groupcast delivers the same sparse subset of a dense frame stream to every
+# bulb. Unicast genLevelCtrl binds are what make dimming smooth - proven in the
+# office, and confirmed when the kitchen's eight bulbs went from choppy to
+# reliable after being bound individually.
+#
+# The binding table lives on the Aurora, so each bind is a ZDO request to a
+# sleeping battery device; manual attempts time out at 10s. Z2M's configure
+# step binds genLevelCtrl to the coordinator, so every knob movement produces
+# an MQTT message proving the radio is awake. Triggering off that lands the
+# requests. Do not remove the coordinator bind.
+- id: aurora_hallway_unicast_level_binds
+  alias: TEMP - Hallway Aurora unicast level binds on knob activity
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Hallway Dimmer
+  actions:
+  - repeat:
+      for_each:
+      - Hallway Ceiling 1
+      - Hallway Ceiling 2
+      - Hallway Ceiling 3
+      - Front Entry Light
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: zigbee2mqtt/bridge/request/device/bind
+          payload: >-
+            {"from": "0xffff000fe7fd2678", "to": "{{ repeat.item }}",
+             "clusters": ["genLevelCtrl"]}
+      # Z2M allows 10s per cluster attempt; space past that.
+      - delay: {seconds: 11}

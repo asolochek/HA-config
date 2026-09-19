@@ -57,6 +57,10 @@ advanced:
     - 97
     - 110
     - 116
+  log_namespaced_levels:
+    zh:zstack: info
+    zh:controller: info
+    z2m:mqtt: info
 availability:
   enabled: true
   active:
@@ -151,6 +155,21 @@ devices:
     friendly_name: Office Ceiling 3
   '0x00158d0009ee038b':
     friendly_name: Bedroom Closet Window Sensor
+  '0xffff000fe7fd2677':
+    friendly_name: Office Dimmer
+    availability: false
+  '0xffff000fe7fd2662':
+    friendly_name: Kitchen Dimmer
+    availability: false
+  '0xffff000fe7fe2329':
+    friendly_name: Living Room Dimmer
+    availability: false
+  '0xffff000fe7fd2678':
+    friendly_name: Hallway Dimmer
+    availability: false
+  '0xffff000fe7fd2660':
+    friendly_name: Bedroom Dimmer
+    availability: false
 device_options:
   legacy: false
 groups:
@@ -178,6 +197,16 @@ groups:
     friendly_name: Grow Lights
   '12':
     friendly_name: Bedroom Lamps
+  '12269':
+    friendly_name: Aurora Office
+  '15981':
+    friendly_name: Aurora Bedroom Native
+  '15983':
+    friendly_name: Aurora Kitchen Native
+  '15989':
+    friendly_name: Aurora Hallway Native
+  '15994':
+    friendly_name: Aurora Office Native
 ota:
   disable_automatic_update_check: true
 version: 5

@@ -1,0 +1,23 @@
+
+# - name: "Crawl Space and Living Room LEDs Power Test"
+#   state_topic: "shellies/pro3em-2/status/em1:0"
+#   unit_of_measurement: "W"
+#   device_class: power
+#   unique_id: "crawl_space_and_living_room_leds_power_test"
+#   state_class: measurement
+#   value_template: "{{ value_json.act_power }}"
+#   availability:
+#     - topic: "shellies/pro3em-2/online"
+#       payload_available: "true"
+#       payload_not_available: "false"  
+# - name: "Crawl Space and Living Room LEDs Total Energy Test"
+#   state_topic: "shellies/pro3em-2/status/em1data:0"
+#   unit_of_measurement: "kWh"
+#   device_class: energy
+#   unique_id: "crawl_space_and_living_room_leds_total_energy_test"
+#   state_class: total_increasing
+#   value_template: "{{ value_json.total_act_energy / 1000 }}"
+#   availability:
+#     - topic: "shellies/pro3em-2/online"
+#       payload_available: "true"
+#       payload_not_available: "false" 

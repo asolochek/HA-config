@@ -1,0 +1,42 @@
+# TEMPORARY - delete once Kitchen Ceiling 1-2 responds to the dimmer.
+#
+# Ceiling 1-2 is healthy and communicating, and its OTA to 0x01002902 on
+# 2026-09-18 did NOT fix this - a knob sweep at 18:08 moved every other kitchen
+# bulb (1-1, 1-3, 2-1, 2-2, 2-3 all tracked down to bri=9 and back) while 1-2
+# sat at 254 throughout. On/off works, because that comes from group 15983
+# membership rather than a bind. So what is missing is the unicast
+# genLevelCtrl bind, which lives on the AURORA, not on the bulb.
+#
+# Z2M records a successful genLevelCtrl bind for it, but Z2M records what it
+# asked for and got an ack for, which repeatedly diverged from what the device
+# actually stored during this project. A plain re-bind can therefore be a no-op
+# against a stale entry, so this unbinds first and then binds - the
+# remove-and-re-apply pattern that fixed the living room and bedroom dimmers.
+#
+# Triggering off the dimmer's own MQTT traffic fires each request within
+# milliseconds of a confirmed transmission, which is the only reliable way to
+# hit this device's ~1s wake window. Keep turning the knob while it runs: each
+# ZDO request needs the Aurora awake, and the delays are spaced past Z2M's 10s
+# per-request timeout.
+- id: aurora_kitchen_unicast_level_binds
+  alias: TEMP - Kitchen Aurora rebind Ceiling 1-2
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Kitchen Dimmer
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: zigbee2mqtt/bridge/request/device/unbind
+      payload: >-
+        {"from": "0xffff000fe7fd2662", "to": "Kitchen Ceiling 1-2",
+         "clusters": ["genLevelCtrl"]}
+  - delay: {seconds: 11}
+  - action: mqtt.publish
+    data:
+      topic: zigbee2mqtt/bridge/request/device/bind
+      payload: >-
+        {"from": "0xffff000fe7fd2662", "to": "Kitchen Ceiling 1-2",
+         "clusters": ["genLevelCtrl"]}
+  - delay: {seconds: 11}
