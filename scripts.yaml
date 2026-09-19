@@ -76,6 +76,7 @@ goodnight:
       - switch.adaptive_lighting_sleep_mode_office
       - switch.adaptive_lighting_sleep_mode_kitchen
       - switch.adaptive_lighting_sleep_mode_bedroom
+      - switch.adaptive_lighting_sleep_mode_bedroom_lamp
   - action: media_player.turn_off
     data: {}
     target:
@@ -90,24 +91,6 @@ goodnight:
       - input_boolean.livingroom_filter_lights
   - action: script.all_lights_off
     data: {}
-  - delay:
-      hours: 0
-      minutes: 0
-      seconds: 0
-      milliseconds: 200
-    enabled: false
-  - action: script.all_lights_off
-    data: {}
-    enabled: false
-  - delay:
-      hours: 0
-      minutes: 0
-      seconds: 1
-      milliseconds: 0
-    enabled: true
-  - action: script.all_lights_off
-    data: {}
-    enabled: true
   # Adaptive Lighting keeps adapting every light it still believes is on, and an
   # adaptation IS a turn_on - so a bulb that missed the off command, or a Z2M
   # state that reads stale, gets physically relit on the next 90s tick. That is
