@@ -36,3 +36,7 @@ secret.yaml
 .claude
 custom_components.disabled
 esphome/.git.fleet
+
+# Coordinator backups contain the Zigbee network key - never commit
+zigbee2mqtt/coordinator_backup.json
+zigbee2mqtt/fw-update-backup-*/
