@@ -32,10 +32,11 @@
     - light.laundry_room_light
     - light.bedroom_lamps
     - light.living_room_lights
-    - light.office_ceiling
-    - light.office_bench_lights
-    - light.office_desk_lights
-    - light.office_closet_lights
+    # The office zone manages light.office_lights (which expands to
+    # light.office_closet_lights + light.office_lights_group), not the four
+    # member entities. Anchoring on a member would never match AL's
+    # manual_control list, silently dropping the office from this automation.
+    - light.office_lights
     - light.bedroom_closet_light
     - light.bedroom_ceiling
   - trigger: numeric_state
