@@ -81,8 +81,10 @@ devices:
     friendly_name: Printer Plug
   '0x0017880109107ed2':
     friendly_name: Office Desk Lights
+    hue_native_control: true
   '0x00178801091086eb':
     friendly_name: Office Bench Lights
+    hue_native_control: true
   '0x00158d00093e743c':
     friendly_name: Office String Lights
   '0x000d6f0005856a4c':
@@ -149,10 +151,13 @@ devices:
     friendly_name: Hallway Ceiling 3
   '0x001788010dbfec5c':
     friendly_name: Office Ceiling 1
+    hue_native_control: true
   '0x001788010dbd4169':
     friendly_name: Office Ceiling 2
+    hue_native_control: true
   '0x001788010dbfec0d':
     friendly_name: Office Ceiling 3
+    hue_native_control: true
   '0x00158d0009ee038b':
     friendly_name: Bedroom Closet Window Sensor
   '0xffff000fe7fd2677':
@@ -175,6 +180,7 @@ device_options:
 groups:
   '1':
     friendly_name: Office Ceiling Zigbee Group
+    hue_native_control: false
   '2':
     friendly_name: Office Lights Zigbee Group
   '3':
