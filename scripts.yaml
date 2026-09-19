@@ -67,16 +67,6 @@ all_lights_off:
 goodnight:
   alias: 'Goodnight '
   sequence:
-  - action: switch.turn_on
-    data: {}
-    target:
-      entity_id:
-      - switch.adaptive_lighting_sleep_mode_hallway
-      - switch.adaptive_lighting_sleep_mode_living_room
-      - switch.adaptive_lighting_sleep_mode_office
-      - switch.adaptive_lighting_sleep_mode_kitchen
-      - switch.adaptive_lighting_sleep_mode_bedroom
-      - switch.adaptive_lighting_sleep_mode_bedroom_lamp
   - action: media_player.turn_off
     data: {}
     target:
@@ -89,7 +79,51 @@ goodnight:
       entity_id:
       - input_boolean.bedroom_filter_lights
       - input_boolean.livingroom_filter_lights
+  # Stop Adaptive Lighting's 90s timer before touching any light. While the
+  # switches are off AL runs no interval at all, so no adaptation can land
+  # part-way through this script. A fixed settle delay is not enough: during it
+  # the lights are commanded off but may not have reported off, manual control
+  # is not set yet and sleep mode is not on yet, so a tick arriving in that
+  # window would relight a straggler at full DAYTIME brightness.
+  - action: script.disable_all_adaptive_lights
+    data: {}
   - action: script.all_lights_off
+    data: {}
+  # Wait for the lights AL manages to actually report off, rather than guessing
+  # at a delay. Zigbee groupcasts are unacknowledged and bulbs report back at
+  # their own pace.
+  - wait_template: >-
+      {{ ['light.hallway_lights', 'light.kitchen_lights',
+          'light.laundry_room_light', 'light.bedroom_lamps',
+          'light.office_ceiling', 'light.office_bench_lights',
+          'light.office_desk_lights', 'light.office_closet_lights',
+          'light.bedroom_closet_light', 'light.bedroom_ceiling',
+          'light.living_room_lights']
+         | select('is_state', 'on') | list | count == 0 }}
+    timeout: "00:00:15"
+    continue_on_timeout: true
+  # Sleep mode is set AFTER the lights are off, not before. Every zone runs
+  # reset_manual_control_on_sleep_mode_change: true, so flipping sleep mode
+  # clears manual control and forces an immediate adaptation of every light in
+  # the zone. With the lights already off there is nothing for AL to adapt; with
+  # them still on it relights the whole room at sleep brightness. On 2026-09-19
+  # this relit all eight kitchen bulbs 1.9s after goodnight finished, at
+  # brightness 64 and color_temp 333 - exactly the kitchen zone's
+  # sleep_brightness 25 and sleep_color_temp 3000. Repeating all_lights_off
+  # could never fix that, which is what the old triple call was attempting.
+  - action: switch.turn_on
+    data: {}
+    target:
+      entity_id:
+      - switch.adaptive_lighting_sleep_mode_hallway
+      - switch.adaptive_lighting_sleep_mode_living_room
+      - switch.adaptive_lighting_sleep_mode_office
+      - switch.adaptive_lighting_sleep_mode_kitchen
+      - switch.adaptive_lighting_sleep_mode_bedroom
+      - switch.adaptive_lighting_sleep_mode_bedroom_lamp
+  # Sleep mode is now set and every light is off, so re-enabling AL has nothing
+  # to adapt - it only acts on lights that are on.
+  - action: script.enable_all_adaptive_lights
     data: {}
   # Adaptive Lighting keeps adapting every light it still believes is on, and an
   # adaptation IS a turn_on - so a bulb that missed the off command, or a Z2M
