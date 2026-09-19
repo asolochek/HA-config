@@ -1,0 +1,51 @@
+# TEMPORARY diagnostic - find what turns the bedroom TV on during updates/restarts.
+#
+# Automation '1686618273321' (Turn on Bedroom TV) listens for the webostv.turn_on
+# device trigger and sends a wake-on-LAN magic packet to 58:fd:b1:ab:8e:73. So
+# ANY caller of media_player.turn_on on that entity physically wakes the TV.
+# Candidates: Alexa (the entity is exposed), HomeKit, Harmony, Apple TV, or the
+# webostv integration itself on reconnect.
+#
+# Two triggers: the turn_on REQUEST (fires even if the TV never comes on) and
+# the TV actually reaching 'on'. The context fields say who asked.
+#
+# Note: automations load part-way through startup, so a wake that happens very
+# early in boot may be missed here - the persistent debug logging added to
+# configuration.yaml (webostv / aiowebostv / wake_on_lan) covers that window.
+- id: diagnose_bedroom_tv_on
+  alias: TEMP - Record bedroom TV turn-on
+  mode: queued
+  max: 10
+  triggers:
+  - trigger: device
+    id: turn_on_request
+    device_id: 55ba5311202a9ada8dfeb8cb8f8f8943
+    domain: webostv
+    type: webostv.turn_on
+  - trigger: state
+    id: tv_went_on
+    entity_id: media_player.bedroom_tv
+    to: 'on'
+  actions:
+  - variables:
+      ctx: >-
+        {{ (trigger.to_state.context if trigger.id == 'tv_went_on' else None) }}
+      who: >-
+        {%- if trigger.id == 'tv_went_on' -%}
+        user_id={{ trigger.to_state.context.user_id }}
+        parent_id={{ trigger.to_state.context.parent_id }}
+        ctx_id={{ trigger.to_state.context.id }}
+        from={{ trigger.from_state.state if trigger.from_state else 'unknown' }}
+        {%- else -%}
+        (webostv.turn_on device trigger - a turn_on was REQUESTED)
+        {%- endif -%}
+      uptime: >-
+        {{ (now() - states('sensor.uptime') | as_datetime).total_seconds() | round(0)
+           if states('sensor.uptime') not in ['unknown','unavailable'] else 'n/a' }}
+  - action: system_log.write
+    data:
+      level: warning
+      logger: diagnose.bedroom_tv
+      message: >-
+        BEDROOM TV [{{ trigger.id }}] {{ who }} |
+        seconds_since_ha_start={{ uptime }}
