@@ -108,6 +108,34 @@ goodnight:
   - action: script.all_lights_off
     data: {}
     enabled: true
+  # Adaptive Lighting keeps adapting every light it still believes is on, and an
+  # adaptation IS a turn_on - so a bulb that missed the off command, or a Z2M
+  # state that reads stale, gets physically relit on the next 90s tick. That is
+  # what relights the kitchen and laundry after this script runs. Marking every
+  # zone manually-controlled stops AL touching them for the night.
+  #
+  # This deliberately does NOT disable the Adaptive Lighting switches. Sleep
+  # mode was turned on at the top of this script, and manual control clears
+  # itself when a light is turned off and back on - so a light switched on
+  # overnight still adapts, to the sleep settings. Disabling the switches would
+  # bring it up at full brightness instead.
+  #
+  # The other half of this lives in the Dawn Tasks automation (sunrise +1h),
+  # which calls script.adapt_all_lights to clear sleep mode and set
+  # manual_control back to false.
+  - repeat:
+      for_each:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
+      - switch.adaptive_lighting_hallway
+      - switch.adaptive_lighting_kitchen
+      - switch.adaptive_lighting_living_room
+      - switch.adaptive_lighting_office
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          entity_id: '{{ repeat.item }}'
+          manual_control: true
   mode: single
   icon: mdi:weather-night
 air_conditioners_on:
@@ -266,7 +294,7 @@ bedtime:
     target:
       entity_id:
       - light.bedroom_ceiling
-      - light.hallway_ceiling
+      - light.hallway_lights
       - light.bedroom_closet_light
   - action: input_boolean.turn_off
     data: {}
@@ -579,7 +607,7 @@ naptime:
     data: {}
     target:
       entity_id:
-      - light.hallway_ceiling
+      - light.hallway_lights
       - light.bedroom_closet_light
       - light.bathroom_lights
       - light.bedroom_lights

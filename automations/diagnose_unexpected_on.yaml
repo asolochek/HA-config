@@ -1,0 +1,86 @@
+# TEMPORARY diagnostic - delete once the kitchen/laundry relight is explained.
+#
+# The hallway case was a config mismatch: bedtime turned off group 3
+# (ceilings) while Adaptive Lighting managed group 6 (ceilings + Front Entry),
+# so the group never read "off" and AL's 90s tick groupcast it back on. Fixed
+# by pointing bedtime/naptime at light.hallway_lights.
+#
+# The kitchen and laundry cases are NOT explained by that. The suspicion is a
+# bulb that fails to execute the off, or Z2M reporting a stale "on" - either
+# way AL sees an "on" light on its next tick and adapts it, which physically
+# turns it on. A misreport becomes real.
+#
+# This records the moment it happens. The decisive field is the context id:
+# Adaptive Lighting tags its own calls, ":ntrv:" for an interval adaptation
+# and ":srvc:" for a service call, so the log line says outright whether AL
+# did it. The parent group's state at that instant distinguishes the two
+# theories: if the group already read "on" while the bulb was off, the group
+# never went off and a member was holding it on.
+- id: diagnose_unexpected_light_on
+  alias: TEMP - Record unexpected light turn-ons
+  description: >-
+    Logs any kitchen, laundry or hallway bulb turning on, with the context id
+    that caused it and the state of its parent group, to identify what relights
+    lights after bedtime/goodnight.
+  mode: queued
+  max: 30
+  triggers:
+  - trigger: state
+    from: 'off'
+    to: 'on'
+    entity_id:
+    - light.kitchen_ceiling_1_1
+    - light.kitchen_ceiling_1_2
+    - light.kitchen_ceiling_1_3
+    - light.kitchen_ceiling_2_1
+    - light.kitchen_ceiling_2_2_2
+    - light.kitchen_ceiling_2_3
+    - light.kitchen_counter_east
+    - light.kitchen_counter_west
+    - light.laundry_room_light
+    - light.hallway_ceiling_1
+    - light.hallway_ceiling_2
+    - light.hallway_ceiling_3
+    - light.front_entry_light
+  actions:
+  - variables:
+      ctx: "{{ trigger.to_state.context.id }}"
+      # Adaptive Lighting encodes its origin in the context id it sets.
+      source: >-
+        {%- if ':ntrv:' in ctx -%}ADAPTIVE_LIGHTING interval tick
+        {%- elif ':srvc:' in ctx -%}ADAPTIVE_LIGHTING service call
+        {%- elif trigger.to_state.context.user_id -%}a person (UI/app)
+        {%- elif trigger.to_state.context.parent_id -%}an automation or script
+        {%- else -%}no HA context - physical dimmer, or Z2M reporting a change HA did not make
+        {%- endif -%}
+      # If the group already read "on" while this bulb was off, the group never
+      # went off, which is the "straggler holds the group on" case.
+      groups: >-
+        kitchen_lights={{ states('light.kitchen_lights') }}
+        kitchen_ceiling={{ states('light.kitchen_ceiling') }}
+        hallway_lights={{ states('light.hallway_lights') }}
+      others_on: >-
+        {{ ['light.kitchen_ceiling_1_1','light.kitchen_ceiling_1_2',
+            'light.kitchen_ceiling_1_3','light.kitchen_ceiling_2_1',
+            'light.kitchen_ceiling_2_2_2','light.kitchen_ceiling_2_3',
+            'light.kitchen_counter_east','light.kitchen_counter_west',
+            'light.laundry_room_light','light.hallway_ceiling_1',
+            'light.hallway_ceiling_2','light.hallway_ceiling_3',
+            'light.front_entry_light']
+           | reject('eq', trigger.entity_id)
+           | select('is_state', 'on') | list | join(', ') }}
+  - action: logbook.log
+    data:
+      name: UNEXPECTED ON
+      entity_id: '{{ trigger.entity_id }}'
+      message: >-
+        caused by {{ source }} | ctx={{ ctx }} | groups: {{ groups }} |
+        others already on: {{ others_on if others_on else '(none)' }}
+  - action: system_log.write
+    data:
+      level: warning
+      logger: diagnose.unexpected_on
+      message: >-
+        {{ trigger.entity_id }} turned ON - caused by {{ source }} |
+        ctx={{ ctx }} | groups: {{ groups }} |
+        others already on: {{ others_on if others_on else '(none)' }}
