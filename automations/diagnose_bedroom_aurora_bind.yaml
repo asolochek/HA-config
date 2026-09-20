@@ -1,0 +1,28 @@
+# TEMPORARY diagnostic - make the bedroom Aurora's button presses visible.
+#
+# Its genOnOff is deliberately NOT bound to the coordinator: on/off works via
+# native group 15981 membership instead. That means a button press groupcasts
+# straight to the bulbs and Z2M never sees the command - only the resulting
+# state reports, which is exactly the signature of the phantom turn-ons.
+#
+# Binding genOnOff -> Coordinator changes nothing about how the dimmer drives
+# the bulbs (the group membership still does that); it only adds the
+# coordinator as a second recipient so the press appears in the Z2M log.
+#
+# The Aurora sleeps with a ~1s wake window, so the bind is fired off its own
+# MQTT traffic - any knob movement or battery report proves it is awake.
+- id: diagnose_bedroom_aurora_onoff_bind
+  alias: TEMP - Bind bedroom Aurora genOnOff to coordinator
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Bedroom Dimmer
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: zigbee2mqtt/bridge/request/device/bind
+      payload: >-
+        {"from": "0xffff000fe7fd2660", "to": "Coordinator",
+         "clusters": ["genOnOff"]}
+  - delay: {seconds: 12}

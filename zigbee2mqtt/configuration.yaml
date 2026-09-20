@@ -29,7 +29,7 @@ advanced:
   last_seen: disable
   elapsed: false
   output: json
-  log_level: debug
+  log_level: info
   network_key:
     - 164
     - 162
@@ -59,8 +59,8 @@ advanced:
     - 116
   log_namespaced_levels:
     zh:zstack: info
-    zh:controller: debug
-    z2m:mqtt: warning
+    zh:controller: info
+    z2m:mqtt: info
 availability:
   enabled: true
   active:
