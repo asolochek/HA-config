@@ -30,7 +30,10 @@
     - light.hallway_lights
     - light.kitchen_lights
     - light.laundry_room_light
-    - light.bedroom_lamps
+    # AL tracks each bedside lamp individually now, not the light.bedroom_lamps
+    # group entity, so anchoring on the group would never match manual_control.
+    - light.bedside_lamp_left
+    - light.bedside_lamp_right
     - light.living_room_lights
     # The office zone manages light.office_lights (which expands to
     # light.office_closet_lights + light.office_lights_group), not the four

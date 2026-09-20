@@ -42,6 +42,13 @@
     - light.hallway_ceiling_2
     - light.hallway_ceiling_3
     - light.front_entry_light
+    # Added 2026-09-19: bedroom ceilings keep coming on. Zigbee group 5
+    # "Bedroom Lights" holds Ceiling 1+2 AND both bedside lamps, so a lamp
+    # being on makes light.bedroom_lights read on - the hallway shape again.
+    - light.bedroom_ceiling_1
+    - light.bedroom_ceiling_2
+    - light.bedside_lamp_left
+    - light.bedside_lamp_right
   actions:
   - variables:
       ctx: "{{ trigger.to_state.context.id }}"
@@ -57,8 +64,10 @@
       # went off, which is the "straggler holds the group on" case.
       groups: >-
         kitchen_lights={{ states('light.kitchen_lights') }}
-        kitchen_ceiling={{ states('light.kitchen_ceiling') }}
         hallway_lights={{ states('light.hallway_lights') }}
+        bedroom_lights={{ states('light.bedroom_lights') }}
+        bedroom_ceiling={{ states('light.bedroom_ceiling') }}
+        bedroom_lamps={{ states('light.bedroom_lamps') }}
       others_on: >-
         {{ ['light.kitchen_ceiling_1_1','light.kitchen_ceiling_1_2',
             'light.kitchen_ceiling_1_3','light.kitchen_ceiling_2_1',
