@@ -181,38 +181,55 @@ groups:
   '1':
     friendly_name: Office Ceiling Zigbee Group
     hue_native_control: false
+    optimistic: false
   '2':
     friendly_name: Office Lights Zigbee Group
+    optimistic: false
   '3':
     friendly_name: Hallway Ceiling Zigbee Group
+    optimistic: false
   '4':
     friendly_name: Bedroom Ceiling Zigbee Group
+    optimistic: false
   '5':
     friendly_name: Bedroom Lights Zigbee Group
+    optimistic: false
   '6':
     friendly_name: Hallway Lights Zigbee Group
+    optimistic: false
   '7':
     friendly_name: All Lights Zigbee Group
+    optimistic: false
   '8':
     friendly_name: Kitchen Ceiling Zigbee Group
+    optimistic: false
   '9':
     friendly_name: Kitchen Counters Zigbee Group
+    optimistic: false
   '10':
     friendly_name: Kitchen Lights Zigbee Group
+    optimistic: false
   '11':
     friendly_name: Grow Lights
+    optimistic: false
   '12':
     friendly_name: Bedroom Lamps
+    optimistic: false
   '12269':
     friendly_name: Aurora Office
+    optimistic: false
   '15981':
     friendly_name: Aurora Bedroom Native
+    optimistic: false
   '15983':
     friendly_name: Aurora Kitchen Native
+    optimistic: false
   '15989':
     friendly_name: Aurora Hallway Native
+    optimistic: false
   '15994':
     friendly_name: Aurora Office Native
+    optimistic: false
 ota:
   disable_automatic_update_check: true
 version: 5
