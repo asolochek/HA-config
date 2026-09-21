@@ -229,10 +229,44 @@
   - delay: {seconds: 3}
   - action: light.turn_on
     target: {entity_id: light.problem_group}
-  - delay: {seconds: 20}
+  # WATCH, do not snapshot. The original single read at +20s was too early to
+  # ever see this fault: on 2026-09-21 the test read 0.0 at 09:00:28, declared
+  # "bug gone" and halted the sweep - and Aaron, sitting in the room, watched
+  # the bulb come on dimly afterwards. Earlier hand observations had the
+  # relight appearing 54-82s after the trigger, so +20s was inside the fault's
+  # own latency. The illuminance sensor was never at fault: the BH1750 runs a
+  # 2s update_interval with no throttle or delta filter, and a steady 0.0 only
+  # looks stale because last_updated tracks value CHANGES.
+  #
+  # Poll for three minutes instead, on two independent signals:
+  #   lux           - fast, but only sees a bulb bright enough to light the room
+  #   the bulb itself - authoritative, but only when actively queried, because
+  #                     Bedroom Ceiling 2 does not report state reliably on its
+  #                     own (HA had it "off" for 17 hours while it was lit)
+  # Either one tripping is enough. Bail out the moment we see it, so a positive
+  # costs seconds rather than the full three minutes.
+  - repeat:
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: zigbee2mqtt/Bedroom Ceiling 2/get
+          payload: '{"state": ""}'
+      - delay: {seconds: 10}
+      until: >-
+        {{ repeat.index >= 18
+           or is_state('light.bedroom_ceiling_2','on')
+           or is_state('light.bedroom_ceiling_1','on')
+           or (states('sensor.bedroom_presence_illuminance') | float(0))
+              - (lux_before | float(0)) > 1.0 }}
   - variables:
       lux_after: "{{ states('sensor.bedroom_presence_illuminance') }}"
-      rose: "{{ (lux_after | float(0)) - (lux_before | float(0)) > 1.0 }}"
+      bulb_on: >-
+        {{ is_state('light.bedroom_ceiling_2','on')
+           or is_state('light.bedroom_ceiling_1','on') }}
+      secs_to_fault: "{{ repeat.index * 10 }}"
+      rose: >-
+        {{ bulb_on
+           or ((lux_after | float(0)) - (lux_before | float(0)) > 1.0) }}
       # A failed stimulus looks EXACTLY like a fix: no group-2 command reaches
       # the mesh, the bedroom stays dark, and the sweep declares a suspect and
       # halts. The group's own state cannot arbitrate this - group 2 runs
@@ -248,6 +282,7 @@
       message: >-
         RESULT {{ who }} fw {{ vfrom }} -> {{ vto }} |
         lux_before={{ lux_before }} lux_after={{ lux_after }} |
+        bulb_reported_on={{ bulb_on }} after={{ secs_to_fault }}s |
         {{ 'BUG STILL PRESENT' if rose
            else ('*** BUG GONE - SUSPECT FOUND ***' if stimulus_ok
                  else 'INCONCLUSIVE - stimulus failed, Living Room Closet Light
