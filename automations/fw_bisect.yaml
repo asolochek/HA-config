@@ -204,11 +204,19 @@
   # illuminance sensor watches. If one is on, the lux baseline never drops below
   # 5, the wait below times out, and continue_on_timeout: false strands the state
   # machine in "testing" forever. Turn them off with the ceilings.
-  # Adaptive Lighting is deliberately left RUNNING. It only ever adapts a light
-  # that is already on and reporting so - it does not turn on a light that is
-  # off - so it cannot manufacture a positive here. If AL amplifies these
-  # ceilings to full during a run, that is downstream evidence the fault fired
-  # and the bulb reported itself on, not a confounder.
+  # Pause Adaptive Lighting for the run. NOT because it could fake a positive -
+  # it cannot; AL only adapts a light already on and reporting so, it never
+  # turns on a light that is off - but because it overwrites the one number
+  # worth collecting. Left running it amplifies the fault to a full-brightness
+  # group command and lux_after reads ~25; paused, it reads the fault's own
+  # output, 7.24 lx on 2026-09-21. Tracking that intensity across all 24
+  # devices is the point. Aaron has confirmed leaving AL off is acceptable, so
+  # the restore below is best-effort and nothing is engineered around a stall.
+  - action: switch.turn_off
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: light.turn_off
     target:
       entity_id:
@@ -314,9 +322,15 @@
           message: >-
             Updating {{ who }} ({{ vfrom }} -> {{ vto }}) stopped the bedroom
             ceiling responding to group 2. Sweep paused.
-  # Leave the room dark for the next run, whatever the verdict was.
+  # Leave the room dark and Adaptive Lighting back in charge, whatever the
+  # verdict was.
   - action: light.turn_off
     target: {entity_id: light.bedroom_ceiling_zigbee_group}
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: input_number.increment
     target: {entity_id: input_number.fw_bisect_index}
   - action: input_select.select_option
