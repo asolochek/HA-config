@@ -206,12 +206,12 @@
   # machine in "testing" forever. Turn them off with the ceilings.
   # Pause Adaptive Lighting for the run. NOT because it could fake a positive -
   # it cannot; AL only adapts a light already on and reporting so, it never
-  # turns on a light that is off - but because it overwrites the one number
-  # worth collecting. Left running it amplifies the fault to a full-brightness
-  # group command and lux_after reads ~25; paused, it reads the fault's own
-  # output, 7.24 lx on 2026-09-21. Tracking that intensity across all 24
-  # devices is the point. Aaron has confirmed leaving AL off is acceptable, so
-  # the restore below is best-effort and nothing is engineered around a stall.
+  # turns on a light that is off - but because it overwrites lux_after. Left
+  # running, AL amplifies the fault into a full-brightness group command and
+  # what gets recorded is the adaptation rather than the fault's own output.
+  # Paused, lux_after is comparable device to device. Aaron has confirmed
+  # leaving AL off is acceptable, so the restore below is best-effort and
+  # nothing is engineered around a stall.
   - action: switch.turn_off
     target:
       entity_id:
@@ -259,25 +259,23 @@
   # Either one tripping is enough. Bail out the moment we see it, so a positive
   # costs seconds rather than the full three minutes.
   # Aaron's criterion, and the only one that matters: a few seconds after the
-  # stimulus, is the room lit? Measured 2026-09-21 - baseline 0.0 at 16:18:16,
-  # stimulus 16:18:55, lux 7.24 by 16:19:10. Two bulbs genuinely at full read
-  # 24-25 lux, this fault reads ~7, an unlit room reads 0.0, so 2 lx cleanly
-  # separates lit from dark. The bulb's own state is not consulted: it reported
-  # "off, brightness None" while physically lit at 7.24 lux.
+  # stimulus, lux above 2 means the problem has not been fixed. The threshold
+  # is his; do not re-derive it or substitute a measured value for it.
+  # The bulb's own state is deliberately not consulted - it reported "off,
+  # brightness None" while physically lit.
   - delay: {seconds: 15}
   - variables:
       lux_after: "{{ states('sensor.bedroom_presence_illuminance') }}"
-      # LUX ONLY. The bulb's own reporting is worthless as a signal here: on
-      # 2026-09-21 16:21 Bedroom Ceiling 2 was physically lit at 7.24 lux while
-      # HA read it "off, brightness None", and a forced get then returned
-      # "on, brightness 255, ct 4566K" - the cached value from AL's last real
-      # command, replayed because this device runs retain: true. It reports
-      # neither WHETHER it is lit nor HOW HARD. Two bulbs genuinely at full
-      # measure 24-25 lux; this fault measures ~7, so lux delta is also the
-      # only honest measure of onset intensity.
+      # LUX ONLY. The bulb's own reporting is worthless as a signal here: it
+      # has read "off, brightness None" while physically lit, and a forced get
+      # then returned "on" with the brightness and colour temp of Adaptive
+      # Lighting's last real command - a cached value replayed because this
+      # device runs retain: true. It reports neither WHETHER it is lit nor
+      # HOW HARD, so nothing about it is consulted.
       rose: "{{ (lux_after | float(0)) > 2.0 }}"
-      # >2 only means anything if the room started dark. The gate admits up to
-      # 5 lx, so a run that began brighter than the threshold proves nothing.
+      # The threshold only means anything if the room started below it. The
+      # gate admits more than this, so a run that began at or above the
+      # threshold cannot be scored either way and is marked INVALID.
       baseline_valid: "{{ (lux_before | float(99)) <= 2.0 }}"
       # A failed stimulus looks EXACTLY like a fix: no group-2 command reaches
       # the mesh, the bedroom stays dark, and the sweep declares a suspect and
