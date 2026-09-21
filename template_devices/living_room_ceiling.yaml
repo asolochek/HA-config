@@ -14,11 +14,25 @@
       data:
         entity_id: light.living_room_ceiling
         brightness: '{{ brightness }}'
+    # HA's template light dispatches turn_on to EXACTLY ONE handler: supply a
+    # color_temp and only this script runs - never turn_on, never set_level.
+    # Adaptive Lighting's intercept adds a color_temp to every turn_on for this
+    # light, so every "turn on the living room light" lands here and nowhere
+    # else. Writing the helper alone does not light the strip: the RGBW2CTLight
+    # blueprint that watches the helper only RECOLOURS a light, it never powers
+    # one on - and if the helper already holds the value being written (evening
+    # AL sits pinned at its 2500K floor, which computes to exactly 2497) there
+    # is no state change and the blueprint does not even fire. Four Alexa
+    # attempts on 2026-09-20 18:12 all ran this script and left the strip dark.
+    # So command the strip on here, explicitly.
     set_temperature:
     - action: input_number.set_value
       data:
         value: '{{ ''%.0f'' | format((1000000.0 / color_temp) - 3.0 | float(0)) }}'
         entity_id: input_number.living_room_ceiling_color_temp
+    - action: light.turn_on
+      data:
+        entity_id: light.living_room_ceiling
     set_rgbw:
     - action: light.turn_on
       data_template:

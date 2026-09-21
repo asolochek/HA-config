@@ -1,0 +1,348 @@
+# TEMPORARY - firmware bisect to find which Zigbee router mangles group-2 frames.
+#
+# Background: turning on Zigbee group 2 ("problem group") makes Bedroom Ceiling 2
+# come on DIMLY. It is not a member of that group, and a member would come on at
+# full brightness with the group's level/colour - so it is not executing the
+# command as addressed. The working theory is a frame being corrupted in transit,
+# which only a ROUTER can do (end devices do not relay). This routine updates each
+# router in turn and re-tests, to find which one's firmware carries the defect.
+#
+# State machine, restart-safe (an OTA can run for hours):
+#   idle     -> gate passes -> publish ota_update/check       -> checking
+#   checking -> response: no update  -> log, advance          -> idle
+#            -> response: available  -> publish ota_update/update -> updating
+#   updating -> response arrives (Z2M replies when OTA ends)  -> testing
+#   testing  -> run the lux test, log result, advance         -> idle
+#
+# The gate (checked before starting a device AND before the test):
+#   - illuminance below 5 lx
+#   - nobody detected in the bedroom (occupancy, mmwave, PIR all off)
+#   - between 09:00 and 21:00
+# If the gate fails the runner simply does nothing and retries in 2 minutes, so
+# activity pauses whenever someone is in the bedroom.
+
+- id: fw_bisect_runner
+  alias: TEMP - FW bisect runner
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: time_pattern
+    minutes: /2
+  variables:
+    # Pass 2: the Hue routers. Pass 1 (the non-Hue routers) flashed nothing -
+    # five had no newer image and three have no OTA support in Z2M's converter
+    # at all, so it produced no bisect signal. Every mains Hue bulb IS a router,
+    # and these are the ones with images available.
+    #
+    # Ordered oldest firmware first, as requested. Within a version tie the
+    # bedroom-path routers come first, since a relay near the bedroom is the
+    # likelier culprit than one across the house.
+    devices:
+    # ---- 1.76.11 ----
+    - Bedside Lamp Left
+    - Hallway Ceiling 3
+    - Front Entry Light
+    - Office Ceiling 1
+    - Office Ceiling 2
+    - Office Ceiling 3
+    - Kitchen Ceiling 1-3
+    - Kitchen Ceiling 2-2
+    - Kitchen Ceiling 2-3
+    # ---- 1.104.2 ----
+    - Hallway Ceiling 1
+    - Hallway Ceiling 2
+    - Living Room Closet Light
+    - Piano Light
+    - Office Desk Lights
+    - Office Bench Lights
+    - Kitchen Ceiling 1-1
+    - Kitchen Counter East
+    - Kitchen Counter West
+    - Laundry Room Light
+    # ---- 1.108.7 ----
+    - Bedroom Ceiling 1
+    - Bedside Lamp Right
+    # ---- 1.116.3 ----
+    - Kitchen Ceiling 2-1
+    # ---- 1.116.12 ---- (the victim itself; already the newest bedroom bulb)
+    - Bedroom Ceiling 2
+    # ---- 1.122.2 ----
+    - Kitchen Ceiling 1-2
+    idx: "{{ states('input_number.fw_bisect_index') | int(0) }}"
+    gate_ok: >-
+      {{ (states('sensor.bedroom_presence_illuminance') | float(99)) < 5
+         and is_state('binary_sensor.bedroom_presence_occupancy','off')
+         and is_state('binary_sensor.bedroom_presence_mmwave','off')
+         and is_state('binary_sensor.bedroom_presence_pir','off')
+         and 9 <= now().hour < 21 }}
+  conditions:
+  - condition: state
+    entity_id: input_boolean.fw_bisect_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_select.fw_bisect_phase
+    state: idle
+  actions:
+  - choose:
+    - conditions: "{{ idx >= devices | count }}"
+      sequence:
+      - action: input_select.select_option
+        target: {entity_id: input_select.fw_bisect_phase}
+        data: {option: done}
+      - action: system_log.write
+        data:
+          level: warning
+          logger: fw_bisect
+          message: "SWEEP COMPLETE - all {{ devices | count }} devices processed"
+    - conditions: "{{ not gate_ok }}"
+      sequence: []          # gate closed: do nothing, retry in 2 minutes
+    default:
+    - action: input_text.set_value
+      target: {entity_id: input_text.fw_bisect_current}
+      data: {value: "{{ devices[idx] }}"}
+    - action: input_select.select_option
+      target: {entity_id: input_select.fw_bisect_phase}
+      data: {option: checking}
+    - action: system_log.write
+        
+      data:
+        level: warning
+        logger: fw_bisect
+        message: >-
+          [{{ idx + 1 }}/{{ devices | count }}] START {{ devices[idx] }} -
+          checking for OTA. lux={{ states('sensor.bedroom_presence_illuminance') }}
+    - action: mqtt.publish
+      data:
+        topic: zigbee2mqtt/bridge/request/device/ota_update/check
+        payload: "{{ {'id': devices[idx]} | to_json }}"
+
+- id: fw_bisect_check_response
+  alias: TEMP - FW bisect OTA check response
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/bridge/response/device/ota_update/check
+  conditions:
+  - condition: state
+    entity_id: input_select.fw_bisect_phase
+    state: checking
+  actions:
+  - variables:
+      avail: "{{ trigger.payload_json.data.update_available | default(false) }}"
+      who: "{{ trigger.payload_json.data.id | default('?') }}"
+      status: "{{ trigger.payload_json.status | default('?') }}"
+  - choose:
+    - conditions: "{{ status == 'ok' and avail }}"
+      sequence:
+      - action: system_log.write
+        data:
+          level: warning
+          logger: fw_bisect
+          message: "UPDATE AVAILABLE for {{ who }} - starting OTA (this can take hours)"
+      - action: input_select.select_option
+        target: {entity_id: input_select.fw_bisect_phase}
+        data: {option: updating}
+      - action: mqtt.publish
+        data:
+          topic: zigbee2mqtt/bridge/request/device/ota_update/update
+          payload: "{{ {'id': who} | to_json }}"
+    default:
+    - action: system_log.write
+      data:
+        level: warning
+        logger: fw_bisect
+        message: >-
+          NO UPDATE for {{ who }} (status={{ status }}) - skipping, nothing flashed
+    - action: mqtt.publish
+      data:
+        topic: "fw_bisect/result/{{ who | replace(' ', '_') }}"
+        retain: true
+        payload: >-
+          {{ {'device': who, 'verdict': 'skipped', 'status': status,
+              'at': now().isoformat()} | to_json }}
+    - action: input_number.increment
+      target: {entity_id: input_number.fw_bisect_index}
+    - action: input_select.select_option
+      target: {entity_id: input_select.fw_bisect_phase}
+      data: {option: idle}
+
+- id: fw_bisect_update_response
+  alias: TEMP - FW bisect OTA finished, run test
+  mode: single
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/bridge/response/device/ota_update/update
+  conditions:
+  - condition: state
+    entity_id: input_select.fw_bisect_phase
+    state: updating
+  actions:
+  - variables:
+      who: "{{ trigger.payload_json.data.id | default('?') }}"
+      vfrom: "{{ trigger.payload_json.data.from | default('?') }}"
+      vto: "{{ trigger.payload_json.data.to | default('?') }}"
+      status: "{{ trigger.payload_json.status | default('?') }}"
+  - action: system_log.write
+    data:
+      level: warning
+      logger: fw_bisect
+      message: "OTA FINISHED {{ who }} status={{ status }} from={{ vfrom }} to={{ vto }}"
+  - action: input_select.select_option
+    target: {entity_id: input_select.fw_bisect_phase}
+    data: {option: testing}
+  # Wait for the gate before disturbing the bedroom - someone may have walked in
+  # during the hours the OTA was running.
+  - wait_template: >-
+      {{ is_state('binary_sensor.bedroom_presence_occupancy','off')
+         and is_state('binary_sensor.bedroom_presence_mmwave','off')
+         and is_state('binary_sensor.bedroom_presence_pir','off')
+         and 9 <= now().hour < 21 }}
+    timeout: "12:00:00"
+    continue_on_timeout: false
+  # The bedside lamps are in this list too, and they light the same room the
+  # illuminance sensor watches. If one is on, the lux baseline never drops below
+  # 5, the wait below times out, and continue_on_timeout: false strands the state
+  # machine in "testing" forever. Turn them off with the ceilings.
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.bedroom_ceiling_zigbee_group
+      - light.bedside_lamp_left
+      - light.bedside_lamp_right
+  - wait_template: "{{ (states('sensor.bedroom_presence_illuminance') | float(99)) < 5 }}"
+    timeout: "00:05:00"
+    continue_on_timeout: false
+  - delay: {seconds: 5}
+  - variables:
+      lux_before: "{{ states('sensor.bedroom_presence_illuminance') }}"
+  - action: input_text.set_value
+    target: {entity_id: input_text.fw_bisect_baseline_lux}
+    data: {value: "{{ lux_before }}"}
+  # Fire the group-2 command that provokes the fault
+  # Turn the group OFF first, so the subsequent ON is a genuine off->on command
+  # rather than a repeat that Z2M might optimise away. The ON is what provokes
+  # the fault; the group's only member is the Living Room Closet Light, so this
+  # briefly cycles that bulb and nothing else.
+  - action: light.turn_off
+    target: {entity_id: light.problem_group}
+  - delay: {seconds: 3}
+  - action: light.turn_on
+    target: {entity_id: light.problem_group}
+  - delay: {seconds: 20}
+  - variables:
+      lux_after: "{{ states('sensor.bedroom_presence_illuminance') }}"
+      rose: "{{ (lux_after | float(0)) - (lux_before | float(0)) > 1.0 }}"
+      # A failed stimulus looks EXACTLY like a fix: no group-2 command reaches
+      # the mesh, the bedroom stays dark, and the sweep declares a suspect and
+      # halts. The group's own state cannot arbitrate this - group 2 runs
+      # optimistic: true, so it reports "on" whether or not a bulb heard it - so
+      # check the group's only real member instead. Living Room Closet Light is
+      # itself in the device list, so this matters most on the run right after
+      # its own OTA, when it may still be rebooting.
+      stimulus_ok: "{{ is_state('light.living_room_closet_light','on') }}"
+  - action: system_log.write
+    data:
+      level: warning
+      logger: fw_bisect
+      message: >-
+        RESULT {{ who }} fw {{ vfrom }} -> {{ vto }} |
+        lux_before={{ lux_before }} lux_after={{ lux_after }} |
+        {{ 'BUG STILL PRESENT' if rose
+           else ('*** BUG GONE - SUSPECT FOUND ***' if stimulus_ok
+                 else 'INCONCLUSIVE - stimulus failed, Living Room Closet Light
+                       did not turn on, so group 2 was never provoked') }}
+  - action: mqtt.publish
+    data:
+      topic: "fw_bisect/result/{{ who | replace(' ', '_') }}"
+      retain: true
+      payload: >-
+        {{ {'device': who, 'fw_from': vfrom, 'fw_to': vto,
+            'lux_before': lux_before | float(0),
+            'lux_after': lux_after | float(0),
+            'verdict': ('bug_still_present' if rose
+                        else ('BUG_GONE_SUSPECT' if stimulus_ok
+                              else 'inconclusive_stimulus_failed')),
+            'at': now().isoformat()} | to_json }}
+  - choose:
+    - conditions: "{{ not rose and stimulus_ok }}"
+      sequence:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.fw_bisect_enabled}
+      - action: persistent_notification.create
+        data:
+          title: FW bisect - suspect found
+          message: >-
+            Updating {{ who }} ({{ vfrom }} -> {{ vto }}) stopped the bedroom
+            ceiling responding to group 2. Sweep paused.
+  - action: input_number.increment
+    target: {entity_id: input_number.fw_bisect_index}
+  - action: input_select.select_option
+    target: {entity_id: input_select.fw_bisect_phase}
+    data: {option: idle}
+
+# ---------------------------------------------------------------------------
+# Stall watchdog. Pass 1 never needed one: every device answered the OTA check
+# in under a second and nothing was ever flashed, so the machine could not get
+# stuck. Hue is different - an OTA runs for tens of minutes and Z2M only replies
+# when it ends, so a bulb that drops off mid-flash leaves phase pinned at
+# "updating" and the sweep silently dies with 20 bulbs untested.
+#
+# Thresholds are set above each phase's longest LEGITIMATE duration:
+#   checking  5m   - Z2M answers ota_update/check essentially instantly
+#   updating 30h   - MEASURED, not guessed. The 6h I first assumed here was
+#                    wrong: Bedside Lamp Left transfers ~50 bytes per 10s
+#                    (a retransmit on nearly every block) and Z2M's own ETA for
+#                    it is 18h. 6h would have aborted a healthy flash at ~35%.
+#   testing  13h   - the test's own gate wait_template can block for 12h by
+#                    design, waiting for the bedroom to be empty
+#
+# Recovery kills any in-flight run of the test script before advancing, so the
+# watchdog and a late-waking script cannot both drive the index.
+- id: fw_bisect_watchdog
+  alias: TEMP - FW bisect stall watchdog
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: time_pattern
+    minutes: /10
+  variables:
+    phase: "{{ states('input_select.fw_bisect_phase') }}"
+    stuck_for: >-
+      {{ (now() - states.input_select.fw_bisect_phase.last_changed).total_seconds() }}
+    limit: >-
+      {{ {'checking': 300, 'updating': 108000, 'testing': 46800}.get(phase, 0) }}
+  conditions:
+  - condition: state
+    entity_id: input_boolean.fw_bisect_enabled
+    state: 'on'
+  - condition: template
+    value_template: "{{ limit | int(0) > 0 and stuck_for | float(0) > limit | int(0) }}"
+  actions:
+  - action: system_log.write
+    data:
+      level: warning
+      logger: fw_bisect
+      message: >-
+        STALLED in phase={{ phase }} for {{ (stuck_for | float(0) / 60) | round(0) }}
+        min on {{ states('input_text.fw_bisect_current') }} - abandoning this
+        device and advancing. Its firmware state is UNKNOWN; check it by hand.
+  - action: mqtt.publish
+    data:
+      topic: "fw_bisect/result/{{ states('input_text.fw_bisect_current') | replace(' ', '_') }}"
+      retain: true
+      payload: >-
+        {{ {'device': states('input_text.fw_bisect_current'),
+            'verdict': 'stalled', 'stalled_in_phase': phase,
+            'stuck_minutes': (stuck_for | float(0) / 60) | round(0),
+            'at': now().isoformat()} | to_json }}
+  - action: automation.turn_off
+    target: {entity_id: automation.temp_fw_bisect_ota_finished_run_test}
+    data: {stop_actions: true}
+  - action: automation.turn_on
+    target: {entity_id: automation.temp_fw_bisect_ota_finished_run_test}
+  - action: input_number.increment
+    target: {entity_id: input_number.fw_bisect_index}
+  - action: input_select.select_option
+    target: {entity_id: input_select.fw_bisect_phase}
+    data: {option: idle}
