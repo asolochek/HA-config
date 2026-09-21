@@ -204,6 +204,19 @@
   # illuminance sensor watches. If one is on, the lux baseline never drops below
   # 5, the wait below times out, and continue_on_timeout: false strands the state
   # machine in "testing" forever. Turn them off with the ceilings.
+  # Pause Adaptive Lighting on the bedroom FIRST. AL amplifies any on-state it
+  # observes into a full-brightness group command, and it relights on a 90s
+  # tick - so across a 3 minute watch window it fires twice. Left running it
+  # would turn every single result into "bug still present" regardless of the
+  # fault, and it destroys the onset brightness, which is the one number that
+  # distinguishes this fault (a dim single bulb) from a normal group command.
+  # Observed 2026-09-21 09:17: both ceilings at 255, ct 4566K, against an AL
+  # target of 100% / 4555K - AL's fingerprint, written over the evidence.
+  - action: switch.turn_off
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: light.turn_off
     target:
       entity_id:
@@ -247,26 +260,23 @@
   # costs seconds rather than the full three minutes.
   - repeat:
       sequence:
-      - action: mqtt.publish
-        data:
-          topic: zigbee2mqtt/Bedroom Ceiling 2/get
-          payload: '{"state": ""}'
-      - delay: {seconds: 10}
+      - delay: {seconds: 5}
       until: >-
-        {{ repeat.index >= 18
-           or is_state('light.bedroom_ceiling_2','on')
-           or is_state('light.bedroom_ceiling_1','on')
+        {{ repeat.index >= 36
            or (states('sensor.bedroom_presence_illuminance') | float(0))
               - (lux_before | float(0)) > 1.0 }}
   - variables:
       lux_after: "{{ states('sensor.bedroom_presence_illuminance') }}"
-      bulb_on: >-
-        {{ is_state('light.bedroom_ceiling_2','on')
-           or is_state('light.bedroom_ceiling_1','on') }}
-      secs_to_fault: "{{ repeat.index * 10 }}"
-      rose: >-
-        {{ bulb_on
-           or ((lux_after | float(0)) - (lux_before | float(0)) > 1.0) }}
+      # LUX ONLY. The bulb's own reporting is worthless as a signal here: on
+      # 2026-09-21 16:21 Bedroom Ceiling 2 was physically lit at 7.24 lux while
+      # HA read it "off, brightness None", and a forced get then returned
+      # "on, brightness 255, ct 4566K" - the cached value from AL's last real
+      # command, replayed because this device runs retain: true. It reports
+      # neither WHETHER it is lit nor HOW HARD. Two bulbs genuinely at full
+      # measure 24-25 lux; this fault measures ~7, so lux delta is also the
+      # only honest measure of onset intensity.
+      secs_to_fault: "{{ repeat.index * 5 }}"
+      rose: "{{ (lux_after | float(0)) - (lux_before | float(0)) > 1.0 }}"
       # A failed stimulus looks EXACTLY like a fix: no group-2 command reaches
       # the mesh, the bedroom stays dark, and the sweep declares a suspect and
       # halts. The group's own state cannot arbitrate this - group 2 runs
@@ -282,7 +292,8 @@
       message: >-
         RESULT {{ who }} fw {{ vfrom }} -> {{ vto }} |
         lux_before={{ lux_before }} lux_after={{ lux_after }} |
-        bulb_reported_on={{ bulb_on }} after={{ secs_to_fault }}s |
+        after={{ secs_to_fault }}s | lux_delta={{
+          ((lux_after | float(0)) - (lux_before | float(0))) | round(2) }} |
         {{ 'BUG STILL PRESENT' if rose
            else ('*** BUG GONE - SUSPECT FOUND ***' if stimulus_ok
                  else 'INCONCLUSIVE - stimulus failed, Living Room Closet Light
@@ -310,6 +321,12 @@
           message: >-
             Updating {{ who }} ({{ vfrom }} -> {{ vto }}) stopped the bedroom
             ceiling responding to group 2. Sweep paused.
+  # Hand the bedroom back to Adaptive Lighting, whatever the verdict was.
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: input_number.increment
     target: {entity_id: input_number.fw_bisect_index}
   - action: input_select.select_option
@@ -371,6 +388,14 @@
             'verdict': 'stalled', 'stalled_in_phase': phase,
             'stuck_minutes': (stuck_for | float(0) / 60) | round(0),
             'at': now().isoformat()} | to_json }}
+  # A stall during "testing" means the test script was killed mid-run, after it
+  # disabled Adaptive Lighting and before it restored it. Without this the
+  # bedroom would sit unmanaged indefinitely.
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: automation.turn_off
     target: {entity_id: automation.temp_fw_bisect_ota_finished_run_test}
     data: {stop_actions: true}
