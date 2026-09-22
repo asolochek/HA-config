@@ -1,0 +1,52 @@
+# Alexa on/off for the bathroom fan should take the automatic controller with
+# it. Turning the fan off by voice while switch.bathroom_fan_controller_enable
+# stays on is a half-off: the ESPHome controller is still watching humidity
+# against its stage 1 / stage 2 trips and will simply drive the fan back up.
+# Turning it on again hands control back.
+#
+# Deliberately scoped to ALEXA only, not to fan.bathroom_fan changing state.
+# The controller itself, the physical buttons on the unit, and the existing
+# threshold automations all move that fan as part of normal operation, and a
+# state trigger could not tell those apart from a person asking for it - it
+# would disable the controller every time the controller did its job.
+#
+# The trigger is the alexa_smart_home event that HA's Alexa integration fires
+# per directive. Its shape is visible in the logbook, which renders each one as
+# "sent command <namespace>/<name> for <entity>" from
+# event.data.request.{namespace,name,entity_id}.
+#
+# Filtering happens in a condition rather than in event_data, because matching
+# a nested dict in event_data risks requiring the whole `request` object to
+# match, and `request` carries additional keys (including `name`, the very
+# field that differs between the on and off cases).
+- id: bathroom_fan_alexa_mirrors_controller
+  alias: Bathroom fan - Alexa on/off also switches the controller
+  description: >-
+    When Alexa turns the bathroom fan off, also disable the automatic
+    controller so it cannot drive the fan back on; when Alexa turns it on,
+    re-enable the controller.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: event
+    event_type: alexa_smart_home
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ (trigger.event.data.request.entity_id | default('')) == 'fan.bathroom_fan'
+         and (trigger.event.data.request.namespace | default('')) == 'Alexa.PowerController'
+         and (trigger.event.data.request.name | default('')) in ['TurnOn', 'TurnOff'] }}
+  actions:
+  - variables:
+      directive: "{{ trigger.event.data.request.name }}"
+  - choose:
+    - conditions: "{{ directive == 'TurnOff' }}"
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.bathroom_fan_controller_enable
+    - conditions: "{{ directive == 'TurnOn' }}"
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.bathroom_fan_controller_enable
