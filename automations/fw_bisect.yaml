@@ -199,6 +199,9 @@
          and is_state('binary_sensor.bedroom_presence_pir','off')
          and 9 <= now().hour < 21 }}
     timeout: "12:00:00"
+    # Safe to abort here: this wait is deliberately placed BEFORE Adaptive
+    # Lighting is paused, so a timeout leaves nothing to clean up. Do not move
+    # the AL pause above this line.
     continue_on_timeout: false
   # The bedside lamps are in this list too, and they light the same room the
   # illuminance sensor watches. If one is on, the lux baseline never drops below
@@ -223,9 +226,21 @@
       - light.bedroom_ceiling_zigbee_group
       - light.bedside_lamp_left
       - light.bedside_lamp_right
+  # continue_on_timeout MUST be true. This wait sits after Adaptive Lighting has
+  # been paused, and with false it aborted the whole script on timeout - leaving
+  # AL off and phase pinned at "testing" with nothing to recover it. That is
+  # exactly what happened on 2026-09-22: the OTA for Office Ceiling 2 finished
+  # at 12:15 in daylight, the bedroom was above 5 lx, this wait timed out after
+  # five minutes, and the bedroom went UNADAPTED FOR 8.8 HOURS until Aaron
+  # noticed the lamp was not tracking. The stall watchdog would not have caught
+  # it for another four.
+  #
+  # Continuing is safe: baseline_valid below marks the run INVALID if the room
+  # was not actually dark, so a bright room produces a discarded result rather
+  # than a wrong one. Every path from here now reaches the AL restore.
   - wait_template: "{{ (states('sensor.bedroom_presence_illuminance') | float(99)) < 5 }}"
     timeout: "00:05:00"
-    continue_on_timeout: false
+    continue_on_timeout: true
   - delay: {seconds: 5}
   - variables:
       lux_before: "{{ states('sensor.bedroom_presence_illuminance') }}"
@@ -349,7 +364,9 @@
 #                    (a retransmit on nearly every block) and Z2M's own ETA for
 #                    it is 18h. 6h would have aborted a healthy flash at ~35%.
 #   testing  13h   - the test's own gate wait_template can block for 12h by
-#                    design, waiting for the bedroom to be empty
+#                    design, waiting for the bedroom to be empty. The recovery
+#                    below also re-enables Adaptive Lighting, because a kill
+#                    during "testing" lands between the pause and the restore.
 #
 # Recovery kills any in-flight run of the test script before advancing, so the
 # watchdog and a late-waking script cannot both drive the index.
@@ -390,6 +407,14 @@
             'verdict': 'stalled', 'stalled_in_phase': phase,
             'stuck_minutes': (stuck_for | float(0) / 60) | round(0),
             'at': now().isoformat()} | to_json }}
+  # Hand the bedroom back before anything else. A stall in "testing" means the
+  # script was killed between pausing Adaptive Lighting and restoring it, and
+  # an unadapted bedroom is the most user-visible failure this sweep can cause.
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.adaptive_lighting_bedroom
+      - switch.adaptive_lighting_bedroom_lamp
   - action: automation.turn_off
     target: {entity_id: automation.temp_fw_bisect_ota_finished_run_test}
     data: {stop_actions: true}
