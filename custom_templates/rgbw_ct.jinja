@@ -34,6 +34,18 @@
   automations.yaml (automation id 1689042230107). If it is ever recalibrated,
   change it HERE - the blueprint is no longer in the living room's path.
 
+  THE BLUEPRINT IS NOW DISABLED, reversibly:
+      automation.living_room_ceiling_color_temp  (id 1689042230107)  -> off
+  Re-enable with automation.turn_on on that entity, or the toggle in the UI. The
+  automation itself is untouched in automations.yaml, so nothing is lost. HA
+  persists the disabled state across restarts.
+
+  Verified with it disabled: strip stained green while off, then a bare turn_on
+  took it straight to the correct calibrated colour, so the template is the only
+  thing producing colour now. If both are ever enabled at once nothing breaks -
+  the blueprint recomputes the same value from the same helper - it is just a
+  redundant second command.
+
   SAMPLE USAGE:
     {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
     {% set c = rgbw_for_ct(2700) | split(',') | map('float') | list %}
