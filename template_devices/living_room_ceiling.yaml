@@ -1,36 +1,41 @@
 # Living room WLED strip, wrapped so Adaptive Lighting can drive it in colour
-# temperature while the RGBW2CTLight blueprint does the calibrated CT -> RGBW
-# conversion the strip actually needs.
+# temperature while still getting the calibrated CT -> RGBW conversion the strip
+# needs.
 #
-# THE CENTRAL PROBLEM: this entity has to report a colour mode, and which one
-# it reports decides whether Adaptive Lighting works at all.
+# ATOMIC COLOUR. Every handler that can turn the strip on sends brightness AND
+# the calibrated colour in ONE light.turn_on. This is the fix for "it turns on
+# and then sets the colour".
 #
-#   Report rgbw always -> AL sets a colour temp, reads back rgbw, cannot find
-#                         the temperature it just set, decides a human changed
-#                         the colour, and pauses adaptation forever
-#                         (autoreset_control_seconds is 0). Measured
-#                         2026-09-22 19:15: color_temp/3000 immediately after
-#                         the call, rgbw/None seconds later once the blueprint
-#                         had written the calibrated colour back.
+# The old shape produced up to three separate commands, and the first one turned
+# the strip on at the PREVIOUS colour:
+#     AL (separate_turn_on_commands) -> brightness call -> turn_on(bri)   <- ON, wrong colour
+#                                    -> colour call     -> write helper
+#                                                          + bare turn_on
+#        RGBW2CTLight blueprint, triggered by the helper changing
+#                                    -> turn_on(rgbw)                    <- colour, too late
 #
-#   Report color_temp  -> AL is happy, but the entity advertises no colour
-#   always                support, so "set the living room to blue" gets routed
-#                         by Alexa to light.living_room_ceiling instead,
-#                         bypassing this wrapper. AL never sees the blue and
-#                         never pauses. Observed the same evening: rgbw
-#                         (0,0,255,0) on the strip with AL's
-#                         manual_control_color still empty.
+# WLED was never the limitation: it accepts on + brightness + colour in a single
+# JSON POST (verified 2026-09-25 - one request, 28ms, applied together). The
+# problem was that the calibrated colour did not exist yet when the on-command
+# was sent, because the conversion lived in a downstream automation. The
+# conversion now lives in custom_templates/rgbw_ct.jinja and is called inline,
+# so the colour is known before the command goes out.
 #
-# So the mode cannot be static. input_boolean.living_room_manual_color records
-# WHO set the colour last, and the state templates follow it:
+# The blueprint (automation id 1689042230107) is no longer in this light's path.
+# It still watches the helper, so it will fire redundantly after set_temperature
+# writes it - harmless, since it computes the same value we just applied - but it
+# can be deleted. Recalibrate in the .jinja, not the blueprint.
 #
-#   flag off (AL drove it)   -> report color_temp from the helper; AL reads
-#                               back what it wrote and keeps adapting
-#   flag on  (a human did)   -> report hs/rgb/rgbw from the strip; AL sees a
-#                               colour it did not set and pauses COLOUR only,
-#                               leaving brightness adapting
-#
-# Brightness is unaffected by any of this and always reports from the strip.
+# COLOUR MODE. This entity must report a colour mode, and which one decides
+# whether AL works at all. Reporting rgbw always makes AL unable to read back the
+# colour temp it set, so it concludes a human changed the colour and pauses
+# forever. Reporting color_temp always means the entity advertises no colour
+# support, so "set the living room to blue" bypasses this wrapper entirely and AL
+# never sees it. So input_boolean.living_room_manual_color records WHO set the
+# colour last and the state templates follow it:
+#   flag off (AL drove it)  -> report color_temp from the helper
+#   flag on  (a human did)  -> report hs/rgb/rgbw from the strip, so AL sees a
+#                              colour it did not set and pauses COLOUR only
 - light:
   - unique_id: living_room_template_light
     default_entity_id: light.living_room_lights
@@ -38,16 +43,22 @@
 
     # ---- commands ----
 
-    # Explicit 255. A bare light.turn_on makes WLED restore its own retained
-    # master brightness, which had been stuck at 110 - an old manual dim, still
-    # re-applied on every turn-on because nothing ever wrote brightness back.
-    # A fresh turn-on also means "give me the adapted look", so the manual
-    # colour flag is dropped here.
+    # Bare turn-on: 100% at the currently adapted colour, in one command.
+    # Explicit brightness because a bare light.turn_on makes WLED restore its own
+    # retained master, which had been stuck at 110 from an old manual dim.
     turn_on:
     - action: light.turn_on
       data:
         entity_id: light.living_room_ceiling
         brightness: 255
+        # Computed inline, NOT via an intermediate variable. HA applies native
+        # type coercion when a variable is assigned, which turns the macro's
+        # "r,g,b,w" string into a TupleWrapper and then .split() fails with
+        # UndefinedError. Consuming it in the same expression avoids that.
+        rgbw_color: >-
+          {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
+          {{ rgbw_for_ct(states('input_number.living_room_ceiling_color_temp')
+             | float(3000)).split(',') | map('float') | list }}
     - action: input_boolean.turn_off
       target:
         entity_id: input_boolean.living_room_manual_color
@@ -57,54 +68,48 @@
       data:
         entity_id: light.living_room_ceiling
 
+    # Brightness change. Carries the calibrated colour too, so if this is the
+    # command that turns the strip on it is already the right colour.
     set_level:
     - action: light.turn_on
       data:
         entity_id: light.living_room_ceiling
-        brightness: '{{ brightness }}'
+        brightness: "{{ brightness }}"
+        rgbw_color: >-
+          {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
+          {{ rgbw_for_ct(states('input_number.living_room_ceiling_color_temp')
+             | float(3000)).split(',') | map('float') | list }}
 
-    # HA's template light dispatches turn_on to EXACTLY ONE handler, and colour
-    # wins over brightness - verified by calling with brightness 200 and
-    # color_temp 3000 and watching only this script run while brightness stayed
-    # put. That is why the Living Room AL zone needs
-    # separate_turn_on_commands: true, so brightness and colour arrive as two
-    # calls and set_level runs as well as this. No template change fixes that;
-    # the dispatch is in HA's light platform.
+    # Colour-temp change. HA's template light dispatches a combined turn_on to
+    # EXACTLY ONE handler and colour wins over brightness - verified by calling
+    # with brightness 200 + 3000K and watching only this script run while
+    # brightness stayed put. Hence separate_turn_on_commands: true on the Living
+    # Room AL zone, so set_level runs as well as this.
     #
-    # The "- 3.0" is NOT a bug. HA passes color_temp as integer mireds: 3000K
-    # arrives as 333, 1000000/333 overshoots to 3003.003, and subtracting 3
-    # lands it back on 3000 exactly.
+    # The "- 3.0" is NOT a bug: HA passes color_temp as integer mireds, 3000K
+    # arrives as 333, 1000000/333 overshoots to 3003.003, and subtracting 3 lands
+    # it back on 3000 exactly.
     #
-    # The explicit turn_on is needed because writing the helper alone does not
-    # light the strip - the blueprint watching the helper only RECOLOURS a
-    # light, it never powers one on.
+    # Brightness is deliberately NOT sent here. WLED preserves its master
+    # brightness across a colour change, and sending a guess would fight the
+    # set_level call that AL pairs with this one.
     set_temperature:
     - variables:
         was_manual: "{{ is_state('input_boolean.living_room_manual_color','on') }}"
+        ct_k: "{{ '%.0f' | format((1000000.0 / color_temp) - 3.0 | float(0)) }}"
     - action: input_number.set_value
       data:
-        value: '{{ ''%.0f'' | format((1000000.0 / color_temp) - 3.0 | float(0)) }}'
+        value: "{{ ct_k }}"
         entity_id: input_number.living_room_ceiling_color_temp
     - action: light.turn_on
       data:
         entity_id: light.living_room_ceiling
+        rgbw_color: >-
+          {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
+          {{ rgbw_for_ct(ct_k | float(3000)).split(',') | map('float') | list }}
     - action: input_boolean.turn_off
       target:
         entity_id: input_boolean.living_room_manual_color
-    # Returning from a manual colour needs the calibrated colour actively
-    # re-applied. The blueprint fires on the helper CHANGING, and AL's colour
-    # is stable for long stretches (pinned at its 2500K floor all evening), so
-    # writing the same value is a no-op and the strip would just keep the
-    # manual colour. Observed exactly that: a blue strip surviving repeated AL
-    # adaptations untouched, because AL saw nothing wrong. Force the
-    # conversion to re-run.
-    - if: '{{ was_manual }}'
-      then:
-      - action: automation.trigger
-        target:
-          entity_id: automation.living_room_ceiling_color_temp
-        data:
-          skip_condition: true
 
     # A human picking a colour. Flag it, so the state templates below start
     # reporting that colour and AL can see it is not the one it asked for.
@@ -138,9 +143,7 @@
     level: '{{ state_attr(''light.living_room_ceiling'', ''brightness'') }}'
     supports_transition: '{{ true }}'
 
-    # Exactly one of these reports a value at a time - see the header. Whichever
-    # returns none is not offered as the current colour mode, which is how the
-    # reported mode stays honest about who set the colour.
+    # Exactly one of these reports a value at a time - see the header.
     temperature: >-
       {% if is_state('input_boolean.living_room_manual_color', 'on') %}
       {{ none }}

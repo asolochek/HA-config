@@ -1,0 +1,74 @@
+{#-
+  CT -> calibrated RGBW for the living room WLED strip.
+
+  This is a faithful reimplementation of the swifty99 RGBW2CTLight blueprint
+  (blueprints/automation/swifty99/RGBW2CTLight.yaml), moved here so the
+  conversion can happen INSIDE the light template rather than in a downstream
+  automation.
+
+  Why it moved: the blueprint triggered on the colour-temp helper changing,
+  which meant the strip was always turned ON first and recoloured afterwards -
+  a visible flash through the previous colour. WLED itself accepts on +
+  brightness + colour atomically in a single JSON POST (verified 2026-09-25:
+  one request, 28ms, applied together), so the flash was never a device
+  limitation. It was that the calibrated colour did not exist yet at the moment
+  the on-command was sent. Computing it here lets a single light.turn_on carry
+  brightness and colour together.
+
+  Algorithm, exactly as the blueprint does it:
+    - convert each calibration CT to mireds, rounded to int (descending list)
+    - convert the requested CT to mireds (NOT rounded)
+    - find the bracket, clamping to the ends
+    - linearly interpolate each channel across the bracket, in MIRED space
+    - scale 0..100 -> 0..255 by *2.55
+
+  Values are ROUNDED to integers and clamped to 0..255. This DIFFERS from the
+  blueprint, deliberately. The blueprint passed raw floats which were truncated
+  downstream, and its interpolation accumulated float error, so a channel
+  calibrated at 100% came out as 254.99999999999997 and truncated to 254 - full
+  scale was unreachable. 100% must mean 255. Rounding also costs nothing
+  elsewhere: 2497K gives 198.7 -> 199 rather than 198, a difference below any
+  visible threshold.
+
+  Calibration data is Aaron's, lifted from the blueprint's inputs in
+  automations.yaml (automation id 1689042230107). If it is ever recalibrated,
+  change it HERE - the blueprint is no longer in the living room's path.
+
+  SAMPLE USAGE:
+    {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
+    {% set c = rgbw_for_ct(2700) | split(',') | map('float') | list %}
+-#}
+{%- macro rgbw_for_ct(kelvin) -%}
+  {#- calibration points: CT in kelvin, ascending; channels 0..100 -#}
+  {%- set CT = [2000, 2500, 3000, 5000, 6535] -%}
+  {%- set R  = [100, 100, 100, 90, 100] -%}
+  {%- set G  = [64, 78, 92, 94, 100] -%}
+  {%- set B  = [0, 40, 64, 81, 93] -%}
+  {%- set W  = [69, 85, 100, 89, 100] -%}
+  {#- CT -> mireds, rounded to int, giving a DESCENDING list -#}
+  {%- set m = namespace(list=[]) -%}
+  {%- for v in CT -%}
+    {%- set m.list = m.list + [ (1000000 / (v | float)) | round | int ] -%}
+  {%- endfor -%}
+  {%- set ml = m.list -%}
+  {%- set mt = 1000000 / (kelvin | float(3000)) -%}
+  {%- set n = namespace(idx=0, off=0) -%}
+  {%- if mt > ml[0] -%}
+    {#- warmer than the warmest calibration point: clamp to the first -#}
+    {%- set n.idx = 0 -%}{%- set n.off = 0 -%}
+  {%- elif mt <= ml[-1] -%}
+    {#- cooler than the coolest: clamp to the last -#}
+    {%- set n.idx = (ml | length) - 2 -%}{%- set n.off = 1 -%}
+  {%- else -%}
+    {%- for v in ml -%}
+      {%- if v > mt -%}{%- set n.idx = loop.index - 1 -%}{%- endif -%}
+    {%- endfor -%}
+    {%- set n.off = (mt - ml[n.idx]) / (ml[n.idx + 1] - ml[n.idx]) -%}
+  {%- endif -%}
+  {#- round, then clamp to 0..255 so full scale is reachable at both ends -#}
+  {%- set r = [[ ((R[n.idx] + (R[n.idx + 1] - R[n.idx]) * n.off) * 2.55) | round | int, 255 ] | min, 0 ] | max -%}
+  {%- set g = [[ ((G[n.idx] + (G[n.idx + 1] - G[n.idx]) * n.off) * 2.55) | round | int, 255 ] | min, 0 ] | max -%}
+  {%- set b = [[ ((B[n.idx] + (B[n.idx + 1] - B[n.idx]) * n.off) * 2.55) | round | int, 255 ] | min, 0 ] | max -%}
+  {%- set w = [[ ((W[n.idx] + (W[n.idx + 1] - W[n.idx]) * n.off) * 2.55) | round | int, 255 ] | min, 0 ] | max -%}
+  {{- r }},{{ g }},{{ b }},{{ w -}}
+{%- endmacro -%}
