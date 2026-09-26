@@ -1,10 +1,28 @@
 
+# The PurpleAir is a single-threaded embedded webserver and it stalls while it
+# reads its two PMS sensors. Measured 2026-09-26: it ACCEPTS the TCP connection
+# in ~8ms and then sends nothing for up to ~35 seconds before answering
+# correctly. In a burst of 12 polls, 2 hung; a later burst caught one that took
+# 34.5s and returned a valid 1353-byte body.
+#
+# HA's default rest timeout is 10s, so those polls were being cut off while the
+# device was still working - producing "Timeout while fetching data" in the log
+# roughly every 2 minutes and flapping the sensor to unavailable. Nothing was
+# wrong with the device, the network, or HA.
+#
+# timeout: 45      ride out the stall rather than abandoning it
+# scan_interval: 120   the device only produces new data every 120s (its own
+#                  "period" field says so), so polling every 30s was asking four
+#                  times per reading and quadrupling the chance of landing in a
+#                  busy window for no extra data.
 - platform: rest
   resource: http://10.3.1.70/json?live=true
   name: "PurpleAir"
   unique_id: purpleair
   value_template: "OK"
   force_update: true
+  timeout: 45
+  scan_interval: 120
   json_attributes:
     - Mem
     - memfrag
