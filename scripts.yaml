@@ -125,6 +125,76 @@ goodnight:
   # to adapt - it only acts on lights that are on.
   - action: script.enable_all_adaptive_lights
     data: {}
+  # PRE-LOAD SLEEP VALUES INTO THE BEDROOM BULBS WHILE KEEPING THEM OFF.
+  #
+  # The comment further down claims manual control clears itself when a light is
+  # turned off and back on, so an overnight turn-on still adapts to sleep
+  # settings. That did not hold on 2026-09-26: the bedroom closet was off, Aaron
+  # opened the closet at 00:35, and it came up at brightness 255 / 3000K - full
+  # daytime values in a dark bedroom - with manual_control still listing it. The
+  # fade-on was gone too, since that came from AL's initial_transition being
+  # applied through its intercept, and AL is absent while paused.
+  #
+  # So instead of relying on AL being there at the moment of turn-on, write the
+  # sleep values into each bulb NOW, while it stays OFF. The next bare turn_on is
+  # then already correct with no AL involvement at all.
+  #
+  # Works on both bulb types, verified 2026-09-26:
+  #   LIFX  (closet)      lifx.set_state with power: false
+  #                       set 38/2500 while off -> turn_on came up 38/2500
+  #   Hue   (via z2m)     {"state":"OFF", brightness, color_temp} to .../set
+  #                       lamp was off at 26/281, became off at 38/400,
+  #                       turn_on came up ON 38/400
+  #
+  # DO NOT add "transition" to the z2m payload. With "transition": 0 present,
+  # z2m logs Publishing 'set' 'transition' and processes that instead, leaving
+  # brightness and colour untouched - that is what made this look impossible on
+  # Laundry Room Light, which kept its previous 64/333.
+  #
+  # Values are read from the AL zones rather than hardcoded, so they follow any
+  # change to sleep_brightness / sleep_color_temp.
+  - action: lifx.set_state
+    data:
+      power: false
+      transition: 0
+      brightness: >-
+        {{ (state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness
+            * 2.55) | round | int }}
+      color_temp_kelvin: >-
+        {{ state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp }}
+    target:
+      entity_id: light.bedroom_closet_light
+  # The bedroom ceilings take the bedroom zone's colour-temp sleep values.
+  - repeat:
+      for_each:
+      - Bedroom Ceiling 1
+      - Bedroom Ceiling 2
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: "zigbee2mqtt/{{ repeat.item }}/set"
+          payload: >-
+            {{ {'state': 'OFF',
+                'brightness': ((state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness * 2.55) | round | int),
+                'color_temp': ((1000000 / state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp) | round | int)
+               } | to_json }}
+  # The bedside lamps are their own zone and sleep in RGB, not colour temp
+  # (sleep_rgb_or_color_temp: rgb_color), so send the colour rather than a mired
+  # value - otherwise they would come up white instead of the warm amber.
+  - repeat:
+      for_each:
+      - Bedside Lamp Left
+      - Bedside Lamp Right
+      sequence:
+      - action: mqtt.publish
+        data:
+          topic: "zigbee2mqtt/{{ repeat.item }}/set"
+          payload: >-
+            {% set c = state_attr('switch.adaptive_lighting_bedroom_lamp','configuration') %}
+            {{ {'state': 'OFF',
+                'brightness': ((c.sleep_brightness * 2.55) | round | int),
+                'color': {'r': c.sleep_rgb_color[0], 'g': c.sleep_rgb_color[1], 'b': c.sleep_rgb_color[2]}
+               } | to_json }}
   # Adaptive Lighting keeps adapting every light it still believes is on, and an
   # adaptation IS a turn_on - so a bulb that missed the off command, or a Z2M
   # state that reads stale, gets physically relit on the next 90s tick. That is
