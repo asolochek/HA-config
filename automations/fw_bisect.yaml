@@ -191,6 +191,43 @@
   - action: input_select.select_option
     target: {entity_id: input_select.fw_bisect_phase}
     data: {option: testing}
+  # FLASH-ONLY MODE. When input_boolean.fw_bisect_skip_test is on, record the
+  # flash and advance WITHOUT touching a single light. Firmware keeps rolling
+  # through the list; the bedroom is left completely alone.
+  #
+  # Added 2026-09-27 because the detector is producing false negatives and Aaron
+  # did not want the bedroom light provoked while that stands unfixed. The run
+  # that morning is the example: Kitchen Ceiling 1-3 flashed 1.76.11 -> 1.122.2
+  # at 00:50, the test waited for the 09:00 gate, then read lux_before=0.0 and
+  # lux_after=0.0 and declared BUG GONE - while Aaron watched the light come on.
+  # Same false positive as Bedside Lamp Left on the first day.
+  #
+  # Devices flashed in this mode are recorded as flashed_untested_skipped, NOT
+  # as passing. They will need measuring once the detector is trustworthy.
+  - if: "{{ is_state('input_boolean.fw_bisect_skip_test','on') }}"
+    then:
+    - action: system_log.write
+      data:
+        level: warning
+        logger: fw_bisect
+        message: >-
+          SKIPPED TEST for {{ who }} fw {{ vfrom }} -> {{ vto }} - flash-only
+          mode, no lights touched. Device is flashed but UNMEASURED.
+    - action: mqtt.publish
+      data:
+        topic: "fw_bisect/result/{{ who | replace(' ', '_') }}"
+        retain: true
+        payload: >-
+          {{ {'device': who, 'fw_from': vfrom, 'fw_to': vto,
+              'verdict': 'flashed_untested_skipped',
+              'note': 'Flash-only mode: fw_bisect_skip_test was on, so no test was run and no lights were touched. Not a pass.',
+              'at': now().isoformat()} | to_json }}
+    - action: input_number.increment
+      target: {entity_id: input_number.fw_bisect_index}
+    - action: input_select.select_option
+      target: {entity_id: input_select.fw_bisect_phase}
+      data: {option: idle}
+    - stop: "flash-only mode - test skipped, no lights touched"
   # Wait for the gate before disturbing the bedroom - someone may have walked in
   # during the hours the OTA was running.
   - wait_template: >-
@@ -288,6 +325,20 @@
       # device runs retain: true. It reports neither WHETHER it is lit nor
       # HOW HARD, so nothing about it is consulted.
       rose: "{{ (lux_after | float(0)) > 2.0 }}"
+      # A lux_after of exactly 0.0 is NOT evidence of darkness. The BH1750 on
+      # the bedroom presence board reads 0.0 both when the room is genuinely
+      # dark AND when the fault has fired: on 2026-09-27 it held 0.0 through an
+      # event Aaron watched with his own eyes, and it had reported no change for
+      # the 11 hours before that while its siblings on the same ESP32 (temp,
+      # humidity, wifi) updated every few seconds. It later drifted to 0.4 on
+      # ambient light alone. The channel is unreliable and is due to be
+      # replaced.
+      #
+      # So a 0.0 reading is treated as INCONCLUSIVE, never as a pass. It halts
+      # the sweep and asks Aaron to eyeball the bedroom, which is the workflow
+      # he asked for. Two devices were falsely convicted before this existed -
+      # Bedside Lamp Left and Kitchen Ceiling 1-3 - both on lux 0.0 -> 0.0.
+      lux_zero: "{{ (lux_after | float(-1)) == 0.0 }}"
       # The threshold only means anything if the room started below it. The
       # gate admits more than this, so a run that began at or above the
       # threshold cannot be scored either way and is marked INVALID.
@@ -309,9 +360,12 @@
         lux_before={{ lux_before }} lux_after={{ lux_after }} |
         {{ '' if baseline_valid else 'INVALID - room was not dark at baseline | ' }}
         {{ 'BUG STILL PRESENT' if rose
-           else ('*** BUG GONE - SUSPECT FOUND ***' if stimulus_ok
-                 else 'INCONCLUSIVE - stimulus failed, Living Room Closet Light
-                       did not turn on, so group 2 was never provoked') }}
+           else ('INCONCLUSIVE - stimulus failed, Living Room Closet Light did
+                  not turn on, so group 2 was never provoked' if not stimulus_ok
+                 else ('INCONCLUSIVE - lux_after read exactly 0.0, which this
+                        sensor also does when the fault HAS fired. CHECK THE
+                        BEDROOM LIGHT BY HAND.' if lux_zero
+                       else '*** BUG GONE - SUSPECT FOUND ***')) }}
   - action: mqtt.publish
     data:
       topic: "fw_bisect/result/{{ who | replace(' ', '_') }}"
@@ -321,10 +375,32 @@
             'lux_before': lux_before | float(0),
             'lux_after': lux_after | float(0),
             'verdict': ('bug_still_present' if rose
-                        else ('BUG_GONE_SUSPECT' if stimulus_ok
-                              else 'inconclusive_stimulus_failed')),
+                        else ('inconclusive_stimulus_failed' if not stimulus_ok
+                              else ('inconclusive_lux_zero_check_by_hand' if lux_zero
+                                    else 'BUG_GONE_SUSPECT'))),
             'at': now().isoformat()} | to_json }}
   - choose:
+    # An exact 0.0 cannot be distinguished from the fault having fired, so halt
+    # and ask for eyes on the bulb rather than scoring it either way.
+    - conditions: "{{ not rose and stimulus_ok and baseline_valid and lux_zero }}"
+      sequence:
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.fw_bisect_enabled}
+      - action: persistent_notification.create
+        data:
+          title: FW bisect - CHECK THE BEDROOM LIGHT
+          message: >-
+            {{ who }} was flashed {{ vfrom }} -> {{ vto }} and the test read
+            lux_after = 0.0 exactly. That is not trustworthy on this sensor -
+            it reads 0.0 both when the room is dark and when the fault has
+            fired. LOOK AT THE BEDROOM CEILING NOW: the stimulus (group 2) is
+            still on and nothing has been turned off yet.
+
+            If the bulb IS lit, the bug is still present and {{ who }} is not
+            the culprit - clear this, turn fw_bisect_enabled back on, and the
+            sweep continues from the next device.
+
+            If the bulb is DARK, {{ who }} is a genuine suspect.
     - conditions: "{{ not rose and stimulus_ok and baseline_valid }}"
       sequence:
       - action: input_boolean.turn_off
@@ -334,7 +410,9 @@
           title: FW bisect - suspect found
           message: >-
             Updating {{ who }} ({{ vfrom }} -> {{ vto }}) stopped the bedroom
-            ceiling responding to group 2. Sweep paused.
+            ceiling responding to group 2, with lux_after =
+            {{ lux_after }} (a real non-zero reading, not the unreliable 0.0).
+            Sweep paused.
   # Leave the room dark and Adaptive Lighting back in charge, whatever the
   # verdict was.
   - action: light.turn_off
