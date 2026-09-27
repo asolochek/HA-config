@@ -148,10 +148,27 @@ logbook:
 frontend:
   themes: !include_dir_merge_named themes
 
+  # These were filesystem paths, not URLs. /config/www/... is where the files
+  # LIVE; the browser reaches them at /local/... or, for HACS installs,
+  # /hacsfiles/... . Both entries were therefore 404ing and loading nothing.
+  #
+  # bar-card is removed rather than repointed: HACS already registers it as a
+  # dashboard resource (/hacsfiles/bar-card/bar-card.js?hacstag=163363577320)
+  # and it works - it is used twice in lovelace/power.yaml. The entry here was
+  # redundant as well as wrong.
+  #
+  # custom-sidebar is the opposite case and does need an entry. Its HACS
+  # resource points at custom-sidebar.js, which is only a GUARD script: it waits
+  # for window.CustomSidebar and then throws "you need to add the plugin as a
+  # frontend > extra_module_url module". The real module is one of the
+  # -yaml / -json / -plugin builds, and that is what belongs here.
+  #
+  # NOTE: custom-sidebar has NO config file - there is no www/sidebar-config.yaml
+  # or .json anywhere - so it will load and then do nothing until one exists.
+  # See https://elchininet.github.io/custom-sidebar/configuration
   extra_module_url:
-    - /config/www/community/bar-card/bar-card.js
-    - /config/www/community/custom-sidebar
-#    - /config/wwww/lovelace-card-mod/card-mod.js
+    - /hacsfiles/custom-sidebar/custom-sidebar-yaml.js
+#    - /hacsfiles/lovelace-card-mod/card-mod.js
 
 # Text-to-speech
 tts:
