@@ -55,10 +55,15 @@
         # type coercion when a variable is assigned, which turns the macro's
         # "r,g,b,w" string into a TupleWrapper and then .split() fails with
         # UndefinedError. Consuming it in the same expression avoids that.
+        # Prefer AL's live target over the helper, for the same staleness reason
+        # documented on set_level. Falls back to the helper when AL is off or
+        # has no target, which is the correct source for a bare turn-on.
         rgbw_color: >-
           {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
-          {{ rgbw_for_ct(states('input_number.living_room_ceiling_color_temp')
-             | float(3000)).split(',') | map('float') | list }}
+          {% set al = state_attr('switch.adaptive_lighting_living_room','color_temp_kelvin') %}
+          {% set k = al if al is not none
+                     else (states('input_number.living_room_ceiling_color_temp') | float(3000)) %}
+          {{ rgbw_for_ct(k).split(',') | map('float') | list }}
     - action: input_boolean.turn_off
       target:
         entity_id: input_boolean.living_room_manual_color
@@ -70,15 +75,44 @@
 
     # Brightness change. Carries the calibrated colour too, so if this is the
     # command that turns the strip on it is already the right colour.
+    # Brightness change. Carries the colour too, so if this is the command that
+    # turns the strip on it is already the right colour.
+    #
+    # THE COLOUR MUST COME FROM AL'S LIVE TARGET, NOT THE HELPER. With
+    # separate_turn_on_commands: true AL sends brightness FIRST and colour about
+    # half a second later, and the helper is only written by set_temperature - so
+    # at the moment this runs the helper still holds the PREVIOUS adaptation's
+    # value, which can be hours stale. Reading it here lit the strip at the old
+    # colour and set_temperature then corrected it 505ms later: observed
+    # 2026-09-27 17:13:07.460 set_level / 17:13:07.965 set_temperature, which
+    # Aaron saw as "came up at the wrong colour then switched instantly".
+    #
+    # switch.adaptive_lighting_living_room's color_temp_kelvin attribute is what
+    # AL is about to ask for, so using it makes this command already correct and
+    # the colour call that follows a no-op visually.
+    #
+    # If a human has set a colour (manual flag on) send NO colour at all - WLED
+    # keeps its current one - otherwise a brightness change would wipe the manual
+    # colour back to the adapted value.
     set_level:
-    - action: light.turn_on
-      data:
-        entity_id: light.living_room_ceiling
-        brightness: "{{ brightness }}"
-        rgbw_color: >-
-          {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
-          {{ rgbw_for_ct(states('input_number.living_room_ceiling_color_temp')
-             | float(3000)).split(',') | map('float') | list }}
+    - choose:
+      - conditions: "{{ is_state('input_boolean.living_room_manual_color','on') }}"
+        sequence:
+        - action: light.turn_on
+          data:
+            entity_id: light.living_room_ceiling
+            brightness: "{{ brightness }}"
+      default:
+      - action: light.turn_on
+        data:
+          entity_id: light.living_room_ceiling
+          brightness: "{{ brightness }}"
+          rgbw_color: >-
+            {% from 'rgbw_ct.jinja' import rgbw_for_ct %}
+            {% set al = state_attr('switch.adaptive_lighting_living_room','color_temp_kelvin') %}
+            {% set k = al if al is not none
+                       else (states('input_number.living_room_ceiling_color_temp') | float(3000)) %}
+            {{ rgbw_for_ct(k).split(',') | map('float') | list }}
 
     # Colour-temp change. HA's template light dispatches a combined turn_on to
     # EXACTLY ONE handler and colour wins over brightness - verified by calling
