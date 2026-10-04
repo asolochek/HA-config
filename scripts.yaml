@@ -90,9 +90,10 @@ goodnight:
   - action: script.all_lights_off
     data: {}
   # Wait for the lights AL manages to actually report off, rather than guessing
-  # at a delay. Zigbee groupcasts are unacknowledged and bulbs report back at
-  # their own pace.
-  - wait_template: >-
+  # at a delay. Zigbee groupcasts are UNACKNOWLEDGED, so an individual bulb
+  # missing one is normal, not exceptional - and one straggler is enough to ruin
+  # the rest of this script. See the retry below.
+  - wait_template: &al_lights_all_off >-
       {{ ['light.hallway_lights', 'light.kitchen_lights',
           'light.laundry_room_light', 'light.bedroom_lamps',
           'light.office_ceiling', 'light.office_bench_lights',
@@ -102,6 +103,95 @@ goodnight:
          | select('is_state', 'on') | list | count == 0 }}
     timeout: "00:00:15"
     continue_on_timeout: true
+  # RETRY THE STRAGGLERS, up to three rounds. Previously this script proceeded
+  # on timeout, which guaranteed the exact relight the sleep-mode comment below
+  # warns about.
+  #
+  # 2026-10-04 02:28 is the worked example. all_lights_off groupcast to group
+  # 707; the coordinator logged MAC_TX_ABORTED but the frame DID transmit and 16
+  # bulbs reported onOff:0. Office Bench Lights alone missed it and stayed on.
+  # The wait above lists that entity, so it timed out after 15s, the script
+  # carried on, sleep mode flipped, AL saw Office Bench Lights lit, adapted the
+  # office zone and groupcast the whole room back on at brightness 64 -
+  # sleep_brightness 25%. One unacknowledged frame relit the office.
+  #
+  # NOTE: MAC_TX_ABORTED was a red herring. Do not chase it - the transmission
+  # succeeded. The fault was having no backstop for a missed groupcast.
+  #
+  # Retrying per-entity rather than re-running all_lights_off keeps this cheap
+  # and avoids re-commanding the whole house. Each round re-sends only what is
+  # still reporting on, then waits again.
+  - repeat:
+      count: 3
+      sequence:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: *al_lights_all_off
+      - variables:
+          stragglers: >-
+            {{ ['light.hallway_lights', 'light.kitchen_lights',
+                'light.laundry_room_light', 'light.bedroom_lamps',
+                'light.office_ceiling', 'light.office_bench_lights',
+                'light.office_desk_lights', 'light.office_closet_lights',
+                'light.bedroom_closet_light', 'light.bedroom_ceiling',
+                'light.living_room_lights']
+               | select('is_state', 'on') | list }}
+      - action: system_log.write
+        data:
+          level: warning
+          logger: goodnight
+          message: >-
+            Retry {{ repeat.index }}/3 - still on after the off command:
+            {{ stragglers | join(', ') }}. Re-sending turn_off to those only.
+      - action: light.turn_off
+        target:
+          entity_id: "{{ stragglers }}"
+      - wait_template: *al_lights_all_off
+        timeout: "00:00:10"
+        continue_on_timeout: true
+  # If anything is STILL on after three retries, do not flip sleep mode - that
+  # is what converts a straggler into a house-wide relight at sleep brightness.
+  # Log loudly and notify instead, so the failure surfaces as "goodnight
+  # incomplete" rather than silently relighting a room.
+  - choose:
+    - conditions:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: *al_lights_all_off
+      sequence:
+      - action: system_log.write
+        data:
+          level: error
+          logger: goodnight
+          message: >-
+            ABORTING before sleep mode - these lights never reported off after
+            three retries: {{ ['light.hallway_lights', 'light.kitchen_lights',
+            'light.laundry_room_light', 'light.bedroom_lamps',
+            'light.office_ceiling', 'light.office_bench_lights',
+            'light.office_desk_lights', 'light.office_closet_lights',
+            'light.bedroom_closet_light', 'light.bedroom_ceiling',
+            'light.living_room_lights'] | select('is_state', 'on') | list
+            | join(', ') }}. Sleep mode NOT set and manual control NOT applied,
+            because doing so with a light still on relights the room at sleep
+            brightness.
+      - action: persistent_notification.create
+        data:
+          title: Goodnight incomplete
+          message: >-
+            Some lights never turned off, so goodnight stopped before setting
+            sleep mode rather than relighting the room:
+            {{ ['light.hallway_lights', 'light.kitchen_lights',
+            'light.laundry_room_light', 'light.bedroom_lamps',
+            'light.office_ceiling', 'light.office_bench_lights',
+            'light.office_desk_lights', 'light.office_closet_lights',
+            'light.bedroom_closet_light', 'light.bedroom_ceiling',
+            'light.living_room_lights'] | select('is_state', 'on') | list
+            | join(', ') }}
+
+            Turn them off by hand and re-run goodnight.
+      - stop: "goodnight aborted: lights still on, see the notification"
   # Sleep mode is set AFTER the lights are off, not before. Every zone runs
   # reset_manual_control_on_sleep_mode_change: true, so flipping sleep mode
   # clears manual control and forces an immediate adaptation of every light in
@@ -153,31 +243,52 @@ goodnight:
   #
   # Values are read from the AL zones rather than hardcoded, so they follow any
   # change to sleep_brightness / sleep_color_temp.
-  - action: lifx.set_state
-    data:
-      power: false
-      transition: 0
-      brightness: >-
-        {{ (state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness
-            * 2.55) | round | int }}
-      color_temp_kelvin: >-
-        {{ state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp }}
-    target:
+  # Guarded on the bulb actually being off. On 2026-10-04 this ran while the
+  # house was still lit (the groupcast straggler above), and writing sleep values
+  # to a bulb that is ON means the values take effect immediately instead of
+  # waiting for the next turn-on. The retry/abort logic above should prevent that
+  # now, but the guard is cheap and makes the intent explicit: this step
+  # pre-loads a DARK bulb, it is not a way to dim a lit one.
+  # if/then, NOT a bare condition. A bare condition that fails halts the whole
+  # script, which would skip the set_manual_control step below - the one thing
+  # stopping AL from relighting everything overnight. Scope the guard instead.
+  - if:
+    - condition: state
       entity_id: light.bedroom_closet_light
+      state: 'off'
+    then:
+    - action: lifx.set_state
+      data:
+        power: false
+        transition: 0
+        brightness: >-
+          {{ (state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness
+              * 2.55) | round | int }}
+        color_temp_kelvin: >-
+          {{ state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp }}
+      target:
+        entity_id: light.bedroom_closet_light
   # The bedroom ceilings take the bedroom zone's colour-temp sleep values.
   - repeat:
       for_each:
       - Bedroom Ceiling 1
       - Bedroom Ceiling 2
       sequence:
-      - action: mqtt.publish
-        data:
-          topic: "zigbee2mqtt/{{ repeat.item }}/set"
-          payload: >-
-            {{ {'state': 'OFF',
-                'brightness': ((state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness * 2.55) | round | int),
-                'color_temp': ((1000000 / state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp) | round | int)
-               } | to_json }}
+      # if/then so one lit bulb cannot abort the loop or the script.
+      - if:
+        - condition: template
+          value_template: >-
+            {{ is_state('light.bedroom_ceiling_1' if repeat.item == 'Bedroom Ceiling 1'
+                        else 'light.bedroom_ceiling_2', 'off') }}
+        then:
+        - action: mqtt.publish
+          data:
+            topic: "zigbee2mqtt/{{ repeat.item }}/set"
+            payload: >-
+              {{ {'state': 'OFF',
+                  'brightness': ((state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_brightness * 2.55) | round | int),
+                  'color_temp': ((1000000 / state_attr('switch.adaptive_lighting_bedroom','configuration').sleep_color_temp) | round | int)
+                 } | to_json }}
   # The bedside lamps are their own zone and sleep in RGB, not colour temp
   # (sleep_rgb_or_color_temp: rgb_color), so send the colour rather than a mired
   # value - otherwise they would come up white instead of the warm amber.
@@ -186,15 +297,22 @@ goodnight:
       - Bedside Lamp Left
       - Bedside Lamp Right
       sequence:
-      - action: mqtt.publish
-        data:
-          topic: "zigbee2mqtt/{{ repeat.item }}/set"
-          payload: >-
-            {% set c = state_attr('switch.adaptive_lighting_bedroom_lamp','configuration') %}
-            {{ {'state': 'OFF',
-                'brightness': ((c.sleep_brightness * 2.55) | round | int),
-                'color': {'r': c.sleep_rgb_color[0], 'g': c.sleep_rgb_color[1], 'b': c.sleep_rgb_color[2]}
-               } | to_json }}
+      # if/then so one lit lamp cannot abort the loop or the script.
+      - if:
+        - condition: template
+          value_template: >-
+            {{ is_state('light.bedside_lamp_left' if repeat.item == 'Bedside Lamp Left'
+                        else 'light.bedside_lamp_right', 'off') }}
+        then:
+        - action: mqtt.publish
+          data:
+            topic: "zigbee2mqtt/{{ repeat.item }}/set"
+            payload: >-
+              {% set c = state_attr('switch.adaptive_lighting_bedroom_lamp','configuration') %}
+              {{ {'state': 'OFF',
+                  'brightness': ((c.sleep_brightness * 2.55) | round | int),
+                  'color': {'r': c.sleep_rgb_color[0], 'g': c.sleep_rgb_color[1], 'b': c.sleep_rgb_color[2]}
+                 } | to_json }}
   # Adaptive Lighting keeps adapting every light it still believes is on, and an
   # adaptation IS a turn_on - so a bulb that missed the off command, or a Z2M
   # state that reads stale, gets physically relit on the next 90s tick. That is
