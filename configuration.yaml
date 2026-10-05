@@ -29,6 +29,24 @@ logger:
     homeassistant.components.webostv: debug
     homeassistant.components.wake_on_lan: debug
     aiowebostv: debug
+    # TEMPORARY 2026-10-05: Adaptive Lighting relights rooms after goodnight and
+    # state history is not enough to attribute it. The 2026-10-05 00:10 kitchen
+    # case: goodnight disabled AL at 00:09:51.965, lights off at 00:09:52.444,
+    # AL re-enabled at 00:09:52.739 - protected for 774ms - and then AL turned
+    # the kitchen on at brightness 254 twenty seconds later, despite
+    # manual_control listing light.kitchen_lights_zigbee_group as paused.
+    #
+    # 254 is AL's own full-brightness value, so it is an AL fingerprint. Note it
+    # is NOT the sleep value of 64: sleep_mode_kitchen was already on before
+    # goodnight ran, so the sleep-mode flip was a no-op and never triggered
+    # reset_manual_control_on_sleep_mode_change.
+    #
+    # Two things this debug log needs to answer: why AL adapted a light it has
+    # in manual_control, and what scheduled the adaptation 20s after re-enable
+    # rather than on the 90s interval.
+    #
+    # Chatty. Remove once the next occurrence is captured.
+    custom_components.adaptive_lighting: debug
 
 recorder:
 #  db_url: !secret db_url
