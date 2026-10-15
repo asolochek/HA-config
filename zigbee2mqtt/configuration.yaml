@@ -30,23 +30,7 @@ advanced:
   elapsed: false
   output: json
   log_level: info
-  network_key:
-    - 164
-    - 162
-    - 94
-    - 116
-    - 150
-    - 49
-    - 93
-    - 36
-    - 18
-    - 220
-    - 235
-    - 115
-    - 165
-    - 105
-    - 250
-    - 171
+  network_key: '!secret.yaml network_key'
   pan_id: 48879
   ext_pan_id:
     - 65

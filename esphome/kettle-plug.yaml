@@ -10,14 +10,18 @@ packages:
   device_base: !include common/sonoff_s31.yaml
 
 
-# # Include this block when migrating a config to using the shared config
+# # Include this block when migrating a config to using the shared config.
+# # The OTA password here is the one the device is ALREADY running, so the
+# # first OTA from the shared config can authenticate against it. Never
+# # hardcode it in this file - esphome/ is committed to a public repo. Put
+# # the value in secrets.yaml and reference it.
 # esphome:
 #   on_boot:
 #     - lambda: |-
-#         id(my_ota).set_auth_password("rtzNxXXpqbD6YxZi");
+#         id(my_ota).set_auth_password("<old device OTA password>");
 
 # ota:
 #   platform: esphome
 #   id: my_ota
-#   password: "b79143505519d0f5d61bf799841b8fa6"
+#   password: !secret migrating_device_ota_password
 
