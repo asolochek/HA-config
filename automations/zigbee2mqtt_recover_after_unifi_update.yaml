@@ -1,0 +1,163 @@
+# Recover Zigbee2MQTT after a UniFi network device firmware update.
+#
+# WHY THIS EXISTS
+# ---------------
+# Zigbee2MQTT reaches its coordinator over the network, not over USB:
+#   serial.port: tcp://10.3.1.58:6638   (SLZB-06)
+# A UniFi switch/router firmware update reboots the device, which drops the
+# L2 path to that address. z2m treats a failed coordinator socket as fatal
+# and exits by design:
+#
+#   02:26:48  Opening TCP socket with 10.3.1.58:6638
+#   02:26:58  Socket error Error: connect EHOSTUNREACH 10.3.1.58:6638
+#             Failed to start zigbee-herdsman ... Exiting...
+#
+# Supervisor's own watchdog CANNOT recover this, even though the add-on has
+# watchdog enabled. Verified against supervisor/apps/app.py and
+# supervisor/apps/const.py on 2026-10-15:
+#
+#   * _restart_after_problem is a @Job with
+#       throttle=JobThrottle.GROUP_RATE_LIMIT
+#       WATCHDOG_THROTTLE_MAX_CALLS = 10,  WATCHDOG_THROTTLE_PERIOD = 30 min
+#     Each invocation calls start(), which SUCCEEDS (the container comes up
+#     fine; z2m exits ~3s later on its own), so the loop breaks and `attempts`
+#     never increments - WATCHDOG_MAX_ATTEMPTS = 5 never applies. The limiter
+#     that actually bites is the rate limit: 10 calls per 30 minutes.
+#   * The watchdog is driven by BusEvent.DOCKER_CONTAINER_STATE_CHANGE. Once
+#     the 11th restart is refused, the container stays dead and therefore
+#     emits no further state changes, so when the 30-minute window rolls over
+#     there is no event left to re-fire the job. It never tries again.
+#   * The polled application watchdog in supervisor/misc/tasks.py skips it:
+#       if not app.watchdog or app.state != AppState.STARTED: continue
+#     The add-on is left in state "error", not "started".
+#
+# Net effect on 2026-10-15: 10 restarts in 39 seconds, all inside the switch's
+# reboot window, then permanent silence. Zigbee was down 02:26 -> 10:20 (~7h50m)
+# until started by hand. Nothing in Supervisor will ever retry on a timer.
+#
+# Those 10 restarts also destroyed the z2m log history: the log directory cap
+# is 10, so each new session evicted an older one, including the pre-crash
+# session. A crash loop here is self-erasing.
+#
+# HOW THIS WORKS
+# --------------
+# An update entity going to "off" means "no update pending" and is reached by
+# both transitions we care about:
+#     on          -> off    the firmware install finished
+#     unavailable -> off    HA lost the UniFi controller and got it back
+# The second matters because a core-switch reboot takes the controller with
+# it, so the entities blip unavailable rather than cleanly on->off. No `from:`
+# is set, deliberately, so both are caught.
+#
+# One update makes many of these fire at once. mode: single with
+# max_exceeded: silent lets the first run win and drops the stampede; if that
+# first run fires too early (say the aggregation switch is back but the core
+# switch is not), the retry loop below covers it.
+#
+# HEALTH CHECK: binary_sensor.zigbee2mqtt_bridge_connection_state is driven by
+# z2m's MQTT LWT, so it is "on" only when z2m is running AND talking to the
+# broker - i.e. actually working, not merely containerised. There is no
+# per-add-on state entity to use instead; the hassio integration only exposes
+# update entities plus core/supervisor stats. The cost of using a health
+# signal rather than a container-state signal is that a start may be issued
+# against an add-on that is already running, which Supervisor rejects with
+# "already running" - hence continue_on_error on that step.
+#
+# The entity list is the UniFi switches plus the router, generated from
+#   {{ integration_entities('unifi') | select('match','update\.') | list }}
+# Access points are deliberately excluded: the SLZB-06 is wired, so an AP
+# reboot cannot break its path. Add them here if that ever changes. Note these
+# IDs are model-derived (usw_flex_mini, usw_ultra_2, ...) rather than named
+# after the device, so re-check them if you ever re-add a UniFi device.
+- id: zigbee2mqtt_recover_after_unifi_update
+  alias: Zigbee2MQTT - recover after a UniFi network device update
+  description: >-
+    A UniFi switch or router firmware update reboots the device and drops the
+    network path to the Zigbee coordinator, which makes Zigbee2MQTT exit.
+    Supervisor's watchdog cannot recover that (rate-limited, then no container
+    event left to re-fire it), so start the add-on here once the network is
+    back.
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: state
+    to: "off"
+    entity_id:
+    - update.switch_pro_max_24_poe                    # switch-core
+    - update.usw_aggregation                          # switch-aggrigation
+    - update.switch_livingroom                        # switch-livingroom
+    - update.switch_livingroom_east                   # switch-livingroom-east
+    - update.usw_flex_mini                            # switch-bedroom
+    - update.usw_flex_mini_2                          # switch-office-north
+    - update.usw_flex_xg                              # switch-office-south-1
+    - update.switch_office_south                      # switch-office-south-2
+    - update.usw_ultra                                # switch-garage
+    - update.usw_ultra_2                              # switch-office-bench-1
+    - update.unifi_device_update_e4_38_83_d3_75_48     # switch-laundry-room
+    - update.router                                   # router
+  actions:
+  # Let the device finish rebooting and the controller re-converge, and give
+  # Supervisor's own watchdog first refusal while it still has rate-limit
+  # budget. Doing nothing for a minute costs nothing here.
+  - delay: "00:01:00"
+
+  # Nothing to do in the overwhelming majority of cases.
+  - if:
+    - condition: state
+      entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
+      state: "on"
+    then:
+    - stop: Zigbee2MQTT is connected, nothing to recover
+
+  # Start it, and keep trying while the network settles. A start can legitimately
+  # fail here: if the coordinator is still unreachable, z2m will come up and exit
+  # again within seconds.
+  - repeat:
+      sequence:
+      - action: hassio.addon_start
+        data:
+          addon: 45df7312_zigbee2mqtt
+        continue_on_error: true
+      - wait_template: >-
+          {{ is_state('binary_sensor.zigbee2mqtt_bridge_connection_state', 'on') }}
+        timeout: "00:02:00"
+        continue_on_timeout: true
+      until:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
+          state: "on"
+        - condition: template
+          value_template: "{{ repeat.index >= 3 }}"
+
+  # Report either way. Zigbee silently staying down for eight hours is the
+  # failure mode this whole automation exists to prevent, so a failure to
+  # recover must be loud.
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
+        state: "on"
+      sequence:
+      - action: persistent_notification.create
+        data:
+          title: Zigbee2MQTT recovered
+          notification_id: zigbee2mqtt_unifi_recovery
+          message: >-
+            {{ trigger.to_state.attributes.friendly_name
+            if trigger.to_state is defined else 'A manual run' }}
+            finished updating and Zigbee2MQTT was down. Started it after
+            {{ repeat.index | default(1) }} attempt(s); the bridge is connected.
+    default:
+    - action: persistent_notification.create
+      data:
+        title: Zigbee2MQTT DID NOT RECOVER
+        notification_id: zigbee2mqtt_unifi_recovery
+        message: >-
+          {{ trigger.to_state.attributes.friendly_name
+            if trigger.to_state is defined else 'A manual run' }}
+          finished updating, Zigbee2MQTT is down, and 3 start attempts failed.
+          The coordinator at 10.3.1.58:6638 is probably still unreachable -
+          check the switch that feeds it. All Zigbee devices are offline until
+          this is fixed.
