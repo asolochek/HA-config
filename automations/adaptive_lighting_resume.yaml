@@ -36,7 +36,7 @@
     - light.bedside_lamp_right
     - light.living_room_lights
     # The office zone manages light.office_lights (which expands to
-    # light.office_closet_lights + light.office_lights_group), not the four
+    # light.office_closet_lights + light.office_lights_zigbee_group), not the four
     # member entities. Anchoring on a member would never match AL's
     # manual_control list, silently dropping the office from this automation.
     - light.office_lights

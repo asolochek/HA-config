@@ -1125,7 +1125,7 @@
       - light.kitchen_counters_zigbee_group
       - light.kitchen_lights_zigbee_group
       - light.office_ceiling_group
-      - light.office_lights_group
+      - light.office_lights_zigbee_group
     action: scene.create
   - action: automation.turn_off
     metadata: {}
