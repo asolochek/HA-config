@@ -1,0 +1,60 @@
+# TEMPORARY diagnostic - bedroom ceiling turning on unexpectedly.
+#
+# The bulbs are unreliable reporters: on 2026-09-19 Bedroom Ceiling 2 was
+# physically lit for minutes while HA showed it off, and only corrected when
+# polled. So bulb state alone cannot be trusted to detect this.
+#
+# sensor.bedroom_presence_illuminance is the independent witness - it measures
+# actual light in the room regardless of what any bulb reports. Baseline with
+# the lights off is ~6.5 lx.
+#
+# Both triggers are recorded so the two can be compared: if illuminance rises
+# while both bulbs still report off, that is a bulb lit without reporting.
+- id: diagnose_bedroom_ceiling_on
+  alias: TEMP - Record bedroom ceiling turn-on
+  mode: queued
+  max: 20
+  triggers:
+  - trigger: state
+    id: bulb
+    entity_id:
+    - light.bedroom_ceiling_1
+    - light.bedroom_ceiling_2
+    to: 'on'
+  # A fixed threshold cannot work here: the dark baseline drifts between 0.0
+  # and ~5.5 lx, so "above 5" only fires if the value happened to fall below 5
+  # first. numeric_state triggers on CROSSING, not on being above. A dimly lit
+  # bulb reads ~6.3-6.7, so what matters is the RISE, not the absolute value.
+  - trigger: state
+    id: light_detected
+    entity_id: sensor.bedroom_presence_illuminance
+  conditions:
+  # Bulb triggers always pass; illuminance only when it rose by >1 lx.
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'light_detected'
+         or ((trigger.to_state.state | float(-1)) - (trigger.from_state.state | float(-1))) > 1.0 }}
+  actions:
+  - variables:
+      ctx: >-
+        {{ trigger.to_state.context.id if trigger.id == 'bulb' else 'n/a' }}
+      source: >-
+        {%- if trigger.id != 'bulb' -%}illuminance rose - see bulb states
+        {%- elif ':ntrv:' in ctx -%}ADAPTIVE_LIGHTING interval
+        {%- elif ':srvc:' in ctx -%}ADAPTIVE_LIGHTING service
+        {%- elif trigger.to_state.context.user_id -%}a person
+        {%- elif trigger.to_state.context.parent_id -%}automation/script
+        {%- else -%}no HA context (NOT proof of origin - MQTT state updates always look like this)
+        {%- endif -%}
+  - action: system_log.write
+    data:
+      level: warning
+      logger: diagnose.bedroom_ceiling
+      message: >-
+        BEDROOM [{{ trigger.id }}] {{ source }} |
+        lux={{ states('sensor.bedroom_presence_illuminance') }} |
+        c1={{ states('light.bedroom_ceiling_1') }}/{{ state_attr('light.bedroom_ceiling_1','brightness') }}
+        c2={{ states('light.bedroom_ceiling_2') }}/{{ state_attr('light.bedroom_ceiling_2','brightness') }} |
+        group={{ states('light.bedroom_ceiling_zigbee_group') }} |
+        AL_manual={{ state_attr('switch.adaptive_lighting_bedroom','manual_control') }} |
+        aurora_batt={{ states('sensor.0xffff000fe7fd2660_battery') }} | ctx={{ ctx }}

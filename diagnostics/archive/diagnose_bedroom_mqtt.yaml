@@ -1,0 +1,57 @@
+# TEMPORARY diagnostic - capture bedroom traffic via MQTT, not the Z2M log file.
+#
+# Reading the Z2M log over the SMB share has failed repeatedly: the share
+# serves a stale view of a rotated file, and the lines that matter
+# ("Publishing 'set'") only exist at debug level, so an info-level search
+# finds nothing and proves nothing. Subscribing through HA avoids the
+# filesystem entirely.
+#
+# Two topic classes:
+#   .../set   - a command was PUBLISHED to Z2M. Anything HA-side appears here.
+#   .../      - the device REPORTED a state.
+# A report with no preceding set means the command did not come through MQTT
+# at all, which is the only sound way to distinguish HA-side from Zigbee-side.
+- id: diagnose_bedroom_mqtt_set
+  alias: TEMP - Record bedroom MQTT commands
+  mode: queued
+  max: 50
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/+/set
+  # NO topic filter. The bedroom ceiling bulbs are members of group 7
+  # (All Lights Zigbee Group) and group 5, so a command addressed to a topic
+  # that does not contain "Bedroom" still lights them. Filtering on "Bedroom"
+  # is exactly why earlier captures showed no command before a relight.
+  actions:
+  - action: system_log.write
+    data:
+      level: warning
+      logger: diagnose.bedroom_mqtt
+      message: >-
+        SET -> {{ trigger.topic }} :: {{ trigger.payload }}
+
+- id: diagnose_bedroom_mqtt_state
+  alias: TEMP - Record bedroom MQTT state reports
+  mode: queued
+  max: 50
+  triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/Bedroom Ceiling 1
+  - trigger: mqtt
+    topic: zigbee2mqtt/Bedroom Ceiling 2
+  - trigger: mqtt
+    topic: zigbee2mqtt/Bedroom Dimmer
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.payload_json.state is defined or trigger.payload_json.action is defined }}
+  actions:
+  - action: system_log.write
+    data:
+      level: warning
+      logger: diagnose.bedroom_mqtt
+      message: >-
+        REPORT {{ trigger.topic }} :: state={{ trigger.payload_json.state | default('-') }}
+        bri={{ trigger.payload_json.brightness | default('-') }}
+        action={{ trigger.payload_json.action | default('-') }}
+        lux={{ states('sensor.bedroom_presence_illuminance') }}
