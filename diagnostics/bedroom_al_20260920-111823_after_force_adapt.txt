@@ -1,0 +1,82 @@
+BEDROOM ADAPTIVE LIGHTING STATE DUMP #2
+context: taken immediately after a FORCE ADAPT, during which the light turned on
+generated: 2026-09-20T18:18:23Z (11:18:23 local)
+
+==============================================================
+WHAT CHANGED vs DUMP #1
+==============================================================
+Dump #1 (11:15:19): bedroom zone ON, other five OFF -> light did NOT relight.
+Force adapt issued -> script.adapt_all_lights, which calls
+script.enable_all_adaptive_lights, which RE-ENABLED ALL SIX ZONES.
+
+ALL SIX ZONES ARE NOW ON:
+  hallway=on  kitchen=on  bedroom_lamp=on  living_room=on  office=on  bedroom=on
+
+The light turned on at 11:17:11 local (illuminance 6.66).
+
+==============================================================
+THE KEY OBSERVATION
+==============================================================
+At 11:17:11 the illuminance rose, with:
+  c1=off  c2=off  group=off        (neither bulb reported on)
+  AL_manual=[]                      (nothing paused)
+  NO 'SET' to any Bedroom topic     (last was 10:56:47, my own turn-off)
+
+So the command did not go to:
+  zigbee2mqtt/Bedroom Ceiling 1/set
+  zigbee2mqtt/Bedroom Ceiling 2/set
+  zigbee2mqtt/Bedroom Ceiling Zigbee Group/set
+  zigbee2mqtt/Bedroom Lights Zigbee Group/set
+
+INSTRUMENT LIMITATION NOW CORRECTED:
+the MQTT capture had been filtering topics containing "Bedroom". The bedroom
+ceiling bulbs are members of group 7 (All Lights Zigbee Group), so a command
+addressed to a non-Bedroom topic lights them and left no trace. The filter has
+been REMOVED as of this dump; all /set topics are now recorded.
+
+==============================================================
+AL BEDROOM ZONE - LIVE STATE
+==============================================================
+state: on            changed: 2026-09-20 18:09:16 UTC (11:09:16 local)
+manual_control:            []
+manual_control_brightness: []
+manual_control_color:      []
+brightness_pct: 100  -> brightness 255
+color_temp_kelvin: 5295   color_temp_mired: 188
+sun_position: 0.9177878989397045
+autoreset_time_remaining: {}
+sleep_mode: off
+
+==============================================================
+LIGHT ENTITIES (all still reporting OFF while room is lit)
+==============================================================
+light.bedroom_ceiling_1             off  changed 17:46:18Z  ctx=01M2ZYT2QGRZAH72X1ZJSM73BG parent=None user=None
+light.bedroom_ceiling_2             off  changed 17:46:18Z  ctx=01M2ZYT2R1P568ZKNX929YDZ22 parent=None user=None
+light.bedroom_ceiling_zigbee_group  off  changed 17:46:18Z  ctx=01M2ZYT2E9QPTM65WEGD9BCP6D user=9a155e1063a4482592743d6d4798c2b1
+light.bedroom_ceiling               off  changed 17:46:18Z
+light.bedroom_closet_light          off  changed 15:47:23Z
+light.bedroom_lights_zigbee_group   off  changed 17:46:18Z
+
+illuminance = 6.47580671310425   changed 18:17:21Z
+NOTE: every bulb last_changed is 17:46:18Z - i.e. nothing has reported since
+my turn-off over 30 minutes ago, despite the room being lit.
+
+==============================================================
+RELIGHT TIMELINE (complete, instrumented)
+==============================================================
+off 10:46:18 -> light 10:47:33   75 s   no Bedroom SET
+off 10:50:42 -> light 10:52:04   82 s   no Bedroom SET
+off 10:54:10 -> light 10:55:04   54 s   no Bedroom SET
+off 10:56:47 -> ALL AL ZONES DISABLED -> NO RELIGHT for ~12 min
+11:09:19     -> bedroom zone alone re-enabled -> still NO relight (~8 min)
+11:17:11     -> force adapt re-enabled ALL zones -> RELIT within seconds
+
+==============================================================
+INTERPRETATION
+==============================================================
+The bedroom zone alone, enabled, does not cause this. Enabling the other five
+does. That points at a cross-zone path - most plausibly a command addressed to
+a group that spans rooms and happens to contain the bedroom ceiling bulbs
+(group 7, All Lights Zigbee Group, has 24 members including both).
+This is now testable: the MQTT capture no longer filters by topic, so the next
+relight should record the exact topic and payload.

@@ -1,0 +1,7 @@
+CustomHome:
+  ha-view-sections-column-gap: 7px
+  ha-view-sections-column-min-width: 430px
+
+slate:
+  ha-view-sections-column-gap: 7px
+  ha-view-sections-column-min-width: 430px

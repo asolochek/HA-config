@@ -1,0 +1,5 @@
+
+esp32:
+  framework: "esp-idf"
+  flash_size: 4MB
+  partitions: "common/esp_idf_partition_table_4MB.csv"

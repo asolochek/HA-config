@@ -40,3 +40,8 @@ esphome/.git.fleet
 # Coordinator backups contain the Zigbee network key - never commit
 zigbee2mqtt/coordinator_backup.json
 zigbee2mqtt/fw-update-backup-*/
+
+# Vendored third-party clone (tribut/homeassistant-docker-venv) - has its own .git
+/docker/
+# Scratch backup of dashboards.yaml kept for reference, not config
+dashboards.yaml.with-dead-code

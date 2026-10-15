@@ -1,0 +1,213 @@
+BEDROOM ADAPTIVE LIGHTING STATE DUMP
+generated: 2026-09-20T18:15:19Z (11:15:19 local)
+
+==============================================================
+AL CONFIG ENTRY (.storage/core.config_entries)
+==============================================================
+entry_id: f6719fe7213a5b01e5d45e95a012c8ce
+title:    Bedroom
+data:     {"name": "Bedroom"}
+source:   user
+options:
+  adapt_delay: 0.0
+  adapt_only_on_bare_turn_on: False
+  autoreset_control_seconds: 0
+  brightness_mode: default
+  brightness_mode_time_dark: 900
+  brightness_mode_time_light: 3600
+  detect_non_ha_changes: True
+  expand_light_groups: True
+  include_config_in_attributes: True
+  initial_transition: 1.0
+  intercept: True
+  interval: 90
+  lights: ['light.bedroom_closet_light', 'light.bedroom_ceiling_zigbee_group']
+  manual_control_on_external_turn_on: False
+  max_brightness: 100
+  max_color_temp: 5500
+  max_sunrise_time: None
+  max_sunset_time: None
+  min_brightness: 100
+  min_color_temp: 3000
+  min_sunrise_time: None
+  min_sunset_time: None
+  multi_light_intercept: True
+  only_once: False
+  prefer_rgb_color: False
+  reset_manual_control_on_sleep_mode_change: True
+  send_split_delay: 0
+  separate_turn_on_commands: False
+  skip_redundant_commands: False
+  sleep_brightness: 15
+  sleep_color_temp: 2500
+  sleep_rgb_color: [255, 56, 0]
+  sleep_rgb_or_color_temp: color_temp
+  sleep_transition: 1.0
+  sunrise_offset: 0
+  sunrise_time: None
+  sunset_offset: -3600
+  sunset_time: None
+  take_over_control: True
+  take_over_control_mode: pause_changed
+  transition: 5.0
+  transition_until_sleep: False
+
+==============================================================
+Z2M DEVICE OPTIONS - the two ceiling bulbs
+==============================================================
+Bedroom Ceiling 1 (0x0017880103eeb09e):
+  friendly_name: Bedroom Ceiling 1
+  retain: True
+Bedroom Ceiling 2 (0x00178801039d730e):
+  friendly_name: Bedroom Ceiling 2
+  hue_native_control: True
+  optimistic: False
+  retain: True
+
+global advanced:
+  cache_state: True
+  cache_state_persistent: True
+  cache_state_send_on_startup: True
+  last_seen: disable
+  log_level: info
+availability: {'enabled': True, 'active': {'timeout': 10}, 'passive': {'timeout': 1500}}
+
+==============================================================
+GROUP MEMBERSHIP + BINDINGS (zigbee2mqtt/database.db)
+==============================================================
+Bedroom Ceiling 1 groups: 4 (Bedroom Ceiling Zigbee Group), 5 (Bedroom Lights Zigbee Group), 7 (All Lights Zigbee Group), 15981 (Aurora Bedroom Native)
+Bedroom Ceiling 2 groups: 4 (Bedroom Ceiling Zigbee Group), 5 (Bedroom Lights Zigbee Group), 7 (All Lights Zigbee Group), 15981 (Aurora Bedroom Native)
+
+Bedroom Ceiling 1  nwk=1166 type=Router swBuild=1.108.7 dateCode=20230912
+   ep11 binds=1 configuredReportings=0
+      bind cluster 6 -> 0x00124b002c3fbfab
+   ep242 binds=0 configuredReportings=0
+Bedroom Ceiling 2  nwk=12743 type=Router swBuild=1.116.12 dateCode=20260121
+   ep11 binds=1 configuredReportings=0
+      bind cluster 6 -> 0x00124b002c3fbfab
+   ep242 binds=0 configuredReportings=0
+
+==============================================================
+AL BEDROOM ZONE - LIVE STATE (switch.adaptive_lighting_bedroom)
+==============================================================
+state: on          last_changed: 2026-09-20 18:09:16.547629+00:00
+context: 01M300DWEVZNZJY61Z9KQ9EG6C
+
+configuration:
+  lights: ['light.bedroom_closet_light', 'light.bedroom_ceiling_zigbee_group']
+  interval: 90.0                       transition: 5.0
+  initial_transition: 1.0              sleep_transition: 1.0
+  min_brightness: 100                  max_brightness: 100
+  min_color_temp: 3000                 max_color_temp: 5500
+  sleep_brightness: 15                 sleep_color_temp: 2500
+  sleep_rgb_or_color_temp: color_temp  sleep_rgb_color: [255, 56, 0]
+  transition_until_sleep: False        prefer_rgb_color: False
+  sunrise_time: None  min_sunrise_time: None  max_sunrise_time: None  sunrise_offset: 0.0
+  sunset_time: None   min_sunset_time: None   max_sunset_time: None   sunset_offset: -3600.0
+  brightness_mode: default             brightness_mode_time_dark: 900.0
+                                       brightness_mode_time_light: 3600.0
+  take_over_control: True              take_over_control_mode: pause_changed
+  detect_non_ha_changes: True          autoreset_control_seconds: 0
+  only_once: False                     adapt_only_on_bare_turn_on: False
+  manual_control_on_external_turn_on: False
+  reset_manual_control_on_sleep_mode_change: True
+  separate_turn_on_commands: False     send_split_delay: 0
+  adapt_delay: 0.0                     skip_redundant_commands: False
+  intercept: True                      multi_light_intercept: True
+  include_config_in_attributes: True   expand_light_groups: True
+  name: Bedroom
+
+live computed values:
+  manual_control: []
+  manual_control_brightness: []
+  manual_control_color: []
+  brightness_pct: 100
+  color_temp_kelvin: 5285   color_temp_mired: 189
+  rgb_color: (255, 234, 215)  xy_color: (0.361, 0.347)  hs_color: (28.5, 15.686)
+  sun_position: 0.9130322225935884
+  force_rgb_color: False
+  autoreset_time_remaining: {}
+
+child switches:
+  switch.adaptive_lighting_sleep_mode_bedroom       = off  (changed 2026-09-20 14:54:32)
+  switch.adaptive_lighting_adapt_brightness_bedroom = on   (changed 2026-09-20 04:05:50)
+  switch.adaptive_lighting_adapt_color_bedroom      = on   (changed 2026-09-20 04:05:50)
+
+==============================================================
+MANAGED / RELATED LIGHT ENTITIES
+==============================================================
+light.bedroom_closet_light          off  changed 15:47:23  ctx parent=01M2ZQYGKHHRVZTVYGWK78Q2A5
+light.bedroom_ceiling_zigbee_group  off  changed 17:46:18  members: ceiling_1, ceiling_2
+light.bedroom_ceiling               off  changed 17:46:18  wraps: bedroom_ceiling_zigbee_group
+light.bedroom_ceiling_1             off  changed 17:46:18
+light.bedroom_ceiling_2             off  changed 17:46:18
+light.bedroom_lights                off  changed 17:46:18  wraps: bedroom_lights_zigbee_group
+light.bedroom_lights_zigbee_group   off  changed 17:46:18
+    members: ceiling_1, ceiling_2, bedside_lamp_right, bedside_lamp_left
+
+NOTE: group 5 (Bedroom Lights) contains the two ceiling bulbs AND both bedside
+lamps. A groupcast to it lights the ceiling.
+
+==============================================================
+ZONE ENABLE STATE AT DUMP TIME
+==============================================================
+  adaptive_lighting_bedroom      = ON   (re-enabled 11:09:19 local)
+  adaptive_lighting_bedroom_lamp = off
+  adaptive_lighting_hallway      = off
+  adaptive_lighting_kitchen      = off
+  adaptive_lighting_living_room  = off
+  adaptive_lighting_office       = off
+
+illuminance (sensor.bedroom_presence_illuminance) = 0.0  changed 17:56:50
+aurora battery = 100
+
+==============================================================
+OBSERVED BEHAVIOUR (instrumented, 2026-09-20)
+==============================================================
+Relight intervals after a commanded turn-off:
+  off 10:46:18 -> light 10:47:33   75 s
+  off 10:50:42 -> light 10:52:04   82 s
+  off 10:54:10 -> light 10:55:04   54 s
+In all three: NO MQTT 'set' published to any Bedroom topic beforehand, and
+NEITHER bulb ever reported 'on' - they continued reporting off while the room
+lit. Detected only via illuminance.
+
+Controlled test: all AL zones disabled 10:56:44, ceiling off 10:56:50.
+No relight observed while AL was fully disabled (~12 min).
+Bedroom zone alone re-enabled 11:09:19.
+
+Caveat on the MQTT capture: it subscribes to zigbee2mqtt/+/set and filters on
+the topic containing "Bedroom". A command sent to another topic whose group
+includes these bulbs (e.g. All Lights Zigbee Group) would NOT be captured.
+
+==============================================================
+RESULT OF THIS CONFIGURATION (observed)
+==============================================================
+In the exact state captured above, the light is NOT turning on.
+
+State at time of observation:
+  - Bedroom AL zone: ENABLED (11:09:19 local)
+  - All five other AL zones: DISABLED (10:56:44)
+  - Bedroom ceiling: off since 10:56:50
+  - Bedroom Ceiling 2 retains its distinct Z2M options
+    (optimistic: false, hue_native_control: true)
+  - sleep mode: off; manual_control lists: all empty
+
+This is significant because the relight had been repeating every 54-82 s
+under the previous configuration. With only the bedroom zone enabled and the
+other five disabled, it stopped.
+
+That narrows the cause to something involving one or more of the FIVE
+DISABLED zones - not the bedroom zone itself, which remains enabled here and
+is not producing the behaviour.
+
+The bedroom ceiling bulbs are members of:
+  group 4  Bedroom Ceiling Zigbee Group
+  group 5  Bedroom Lights Zigbee Group
+  group 7  All Lights Zigbee Group
+  group 15981 Aurora Bedroom Native
+Group 7 (All Lights) spans the whole house, so a zone in another room
+adapting a light that shares a group with these bulbs is a plausible path,
+and is consistent with the MQTT capture missing it - that capture filters on
+topics containing "Bedroom" and would not record a command sent to
+"All Lights Zigbee Group".
