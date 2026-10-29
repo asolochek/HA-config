@@ -1179,29 +1179,56 @@
   mode: single
 - id: '1694560280897'
   alias: Bedroom Closet Motion Light On
-  description: ''
+  description: >-
+    Motion -> closet light on. Two deliberate choices, both the result of
+    debugging on 2026-10-28; this text lives in `description` because the UI
+    editor strips YAML comments from this file.
+
+    (1) The trigger has NO `from:`. It used to be `from: ['off']`, which silently
+    missed an `unavailable` -> `on` transition - and the ESPHome closet device
+    goes unavailable every time it restarts (it restarted at 10:26 that day), so
+    the first motion after any restart was lost. `to: 'on'` cannot double-fire on
+    an on -> on change, so dropping `from:` costs nothing.
+
+    (2) The turn_on is retried. The LIFX bulb at 10.3.3.101 has a weak radio -
+    28-122ms ping latency with 40ms jitter on a LAN where the Zigbee coordinator
+    answers in 1ms - and LIFX needs application-level UDP acks, so calls fail
+    with "No acknowledgement after 9 attempts" after ~16s. Retrying catches both
+    a slow bulb and one that is briefly unavailable (it was unavailable for 38s
+    that afternoon). Note that when the entity is fully unavailable Home
+    Assistant skips the call silently - helpers/service.py does `if not
+    entity.available: continue`, no error, and the trace still says "finished" -
+    so the only tell is the light not coming on. The wait_template returns as
+    soon as the bulb reports on, so a healthy bulb costs nothing.
+
+    mode: restart so a fresh motion event supersedes an in-flight retry instead
+    of being dropped.
   triggers:
-  - entity_id:
-    - binary_sensor.bedroom_closet_window_closet_motion
-    to: 'on'
-    trigger: state
-    enabled: false
   - trigger: state
     entity_id:
     - binary_sensor.bedroom_closet_window_closet_motion
-    from:
-    - 'off'
-    enabled: true
-    to:
-    - 'on'
+    to: 'on'
   conditions: []
   actions:
-  - action: light.turn_on
-    data: {}
-    target:
-      entity_id:
-      - light.bedroom_closet_light
-  mode: single
+  - repeat:
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id:
+          - light.bedroom_closet_light
+        continue_on_error: true
+      - wait_template: "{{ is_state('light.bedroom_closet_light', 'on') }}"
+        timeout: '00:00:08'
+        continue_on_timeout: true
+      until:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: light.bedroom_closet_light
+          state: 'on'
+        - condition: template
+          value_template: '{{ repeat.index >= 3 }}'
+  mode: restart
 - id: '1694560354122'
   alias: Bedroom Closet Motion Light Off
   description: ''
