@@ -49,6 +49,9 @@ const breakpoint co2_breaks[] =
     {801, 1100},
     {1101, 2000},
     {2001, 2500},
+    {2501, 5000},   // 7th band: every table must have BREAK_COUNT entries.
+                    // Without it high_index() read co2_breaks[6] past the end
+                    // for any CO2 over 2500, which a closed room hits nightly.
 };
 
 Color aqiColors[] = {

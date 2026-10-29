@@ -29,24 +29,24 @@ sensor:
     #     - offset: +3.0
     co2:
       on_value:
+        # One lambda action rather than templated light.turn_on values. ESPHome
+        # 2026.10.0 emits file-scope lambdas - apply-action values,
+        # homeassistant.event data, flash tables - BEFORE the headers listed in
+        # `esphome: includes:`, so co2Color() is not in scope in those. Action
+        # lambdas are still emitted inside setup() after the includes, so this
+        # form compiles. Upstream esphome/esphome#21303, fixed by #21307 in
+        # 2026.10.1; this is independent of that upgrade.
+        #
+        # The previous first block built a LightCall and never called perform(),
+        # so it was a silent no-op and only the templated block ever drove the
+        # LED. That is why this one ends in perform().
         - then:
             - lambda: |-
+                Color c = co2Color(round(x));
                 auto call = id(neopixel_led).turn_on();
-                Color co2RGB = aqiColor(round(x));
-                call.set_rgb((float)co2RGB.r/255.0, (float)co2RGB.g/255.0, (float)co2RGB.b/255.0);
-        - then: 
-            - light.turn_on:
-                id: neopixel_led
-                transition_length: 0.5s
-                brightness: 15%
-                red: !lambda |- 
-                  Color co2RGB = co2Color(round(x));
-                  return (float)co2RGB.r / 255.0;
-                green: !lambda |- 
-                  Color co2RGB = co2Color(round(x));
-                  return (float)co2RGB.g / 255.0;
-                blue: !lambda |- 
-                  Color co2RGB = co2Color(round(x));
-                  return (float)co2RGB.b / 255.0;
+                call.set_transition_length(500);
+                call.set_brightness(0.15f);
+                call.set_rgb((float)c.r / 255.0f, (float)c.g / 255.0f, (float)c.b / 255.0f);
+                call.perform();
 
 

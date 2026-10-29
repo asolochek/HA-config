@@ -174,13 +174,16 @@ int low_index(float val, const breakpoint map[])
  */
 int high_index(float val, const breakpoint map[])
 {
-    int i = 0;
-    for(i = 0; i < BREAK_COUNT; i++)
+    // Clamp rather than returning BREAK_COUNT. Returning BREAK_COUNT let every
+    // caller index one past the end whenever a value sat above the top band:
+    // aqiColors[7] / co2Colors[7] in color_utils.h, and map[7] / aqi_breaks[7]
+    // in calculate_aqi() below. In-range values are unaffected.
+    for(int i = 0; i < BREAK_COUNT; i++)
     {
         if(map[i].hi >= val)
-            break;
+            return i;
     }
-    return i;
+    return BREAK_COUNT - 1;
 }
 
 /**
