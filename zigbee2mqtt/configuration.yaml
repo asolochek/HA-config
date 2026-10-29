@@ -30,6 +30,11 @@ advanced:
   elapsed: false
   output: json
   log_level: info
+  # Default is 10. A crash loop creates one directory per restart, so the 10
+  # restarts on 2026-10-15 evicted every older directory including the
+  # pre-crash session - the log erased exactly the evidence of its own
+  # failure. Keep enough that a loop cannot do that again.
+  log_directories_to_keep: 40
   network_key: '!secret.yaml network_key'
   pan_id: 48879
   ext_pan_id:

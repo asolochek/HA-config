@@ -79,6 +79,12 @@
     back.
   mode: single
   max_exceeded: silent
+  # One UniFi blip fires many of these at once - 5 triggers landed inside 1ms
+  # on 2026-10-18 - and the default stored_traces of 5 is then completely
+  # consumed by a single burst, so a second burst would evict the first. Raise
+  # it so the run that matters is still there afterwards.
+  trace:
+    stored_traces: 40
   triggers:
   - trigger: state
     to: "off"
