@@ -1,0 +1,90 @@
+# Adaptive Lighting debug logging, armed only for the morning window.
+#
+# WHY
+# ---
+# AL's 90-second interval tick turns lights on that it should be skipping. Seen
+# twice: the kitchen at 2026-10-05 00:10, and light.living_room_lights at
+# 2026-10-29 08:21:53 (context 01M645JAMX:al:JRUX:ntrv:5X - the ':ntrv:' suffix
+# is AL's interval timer). Both times the light was genuinely off beforehand -
+# verified on 10-29 with unfiltered recorder history on both the WLED entity and
+# the template light, so it is not `detect_non_ha_changes` latching onto a
+# momentary 'on'.
+#
+# Only AL's own debug log can say why. The two decisive fields are the
+# context-id suffix on _update_attrs_and_maybe_adapt_lights and the `force`
+# flag: together they say whether the tick believed the light was on, or adapted
+# with force regardless of state.
+#
+# Leaving that logger at debug permanently was tried from 2026-10-05 to 10-15
+# and caught nothing in ten days, at the cost of a very chatty log. The
+# 2026-10-29 event landed at 08:21, so this arms debug for 06:00-09:00 only and
+# leaves the rest of the day at the normal level.
+#
+# WHY logger.set_level AND NOT configuration.yaml
+# -----------------------------------------------
+# logger.set_level is a runtime change and is deliberately NOT persistent. That
+# makes the safe state the default: if Home Assistant restarts, the logger falls
+# back to `logger: default: info` from configuration.yaml, and debug cannot get
+# stuck on. The cost is that a restart inside the window would silently drop
+# back to info, which is what the homeassistant-start trigger below re-arms.
+#
+# There is no branch for a restart OUTSIDE the window, deliberately - the YAML
+# default is already `info`, so there is nothing to do.
+#
+# NOTE ON LOG RETENTION: the readable log window is bounded, and
+# webostv/aiowebostv/wake_on_lan are still at debug for the bedroom TV
+# investigation - those emit two lines every ~12s whenever a TV is off and
+# dominate the log. If an AL event needs reading hours after the fact, dropping
+# the TV loggers first buys back a lot of window.
+- id: al_debug_morning_window
+  alias: Adaptive Lighting - debug logging 06:00-09:00
+  description: >-
+    Turns custom_components.adaptive_lighting up to debug at 06:00 and back to
+    info at 09:00, so the morning window in which AL has been turning off lights
+    on is captured without running debug all day. Re-arms on a Home Assistant
+    restart that lands inside the window, because logger.set_level does not
+    survive a restart.
+  mode: single
+  triggers:
+  - trigger: time
+    at: '06:00:00'
+    id: start
+  - trigger: time
+    at: '09:00:00'
+    id: stop
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+  conditions: []
+  actions:
+  - choose:
+    - alias: Window opens - turn debug on
+      conditions:
+      - condition: trigger
+        id:
+        - start
+      sequence:
+      - action: logger.set_level
+        data:
+          custom_components.adaptive_lighting: debug
+    - alias: Window closes - back to normal
+      conditions:
+      - condition: trigger
+        id:
+        - stop
+      sequence:
+      - action: logger.set_level
+        data:
+          custom_components.adaptive_lighting: info
+    - alias: Restarted mid-window - re-arm debug
+      conditions:
+      - condition: trigger
+        id:
+        - ha_start
+      - condition: time
+        after: '06:00:00'
+        before: '09:00:00'
+      sequence:
+      - action: logger.set_level
+        data:
+          custom_components.adaptive_lighting: debug

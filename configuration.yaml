@@ -30,6 +30,29 @@ logger:
     homeassistant.components.wake_on_lan: debug
     aiowebostv: debug
 
+  # Drop the webOS reconnect heartbeat. These loggers are at debug for the
+  # bedroom-TV investigation, but while a TV is off aiowebostv emits a
+  # connect/timeout pair every ~12s and webostv logs a fetch line per poll.
+  # That dominated the journald window - paging back 3 hours on 2026-10-15 took
+  # offset 7200 - and crowds out anything else, notably the adaptive_lighting
+  # debug window armed 06:00-09:00 by automations/al_debug_morning_window.yaml.
+  #
+  # `filters` are EXCLUSIONS: logger/__init__.py does
+  #     return not any(p.search(logrecord.getMessage()) for p in patterns)
+  # so a record is dropped when any pattern matches, and the pattern is matched
+  # against the bare message, without the logger-name prefix.
+  #
+  # Deliberately narrow: errors, disconnects, state changes and actual commands
+  # still come through, so the TV investigation stays instrumented. YAML only -
+  # there is no set_filter service - so this needs a restart to take effect.
+  filters:
+    aiowebostv:
+    - "^connect\\(.*\\): uri:"
+    - "^timeout\\(.*\\): connection$"
+    homeassistant.components.webostv:
+    - "Finished fetching .* data in"
+    - "^Manually updated TV data$"
+
 recorder:
 #  db_url: !secret db_url
   auto_purge: true
