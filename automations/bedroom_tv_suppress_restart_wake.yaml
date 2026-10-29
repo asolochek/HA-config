@@ -1,0 +1,105 @@
+# Undo the bedroom TV turning itself on when Home Assistant restarts.
+#
+# THIS TREATS THE SYMPTOM, NOT THE CAUSE. The cause is the bedroom Apple TV
+# (10.3.1.45): when HA restarts it wakes itself and CEC-powers the TV onto
+# HDMI 2. Home Assistant is a bystander - it never calls media_player.turn_on
+# (the webostv.turn_on device trigger has never once fired, so no wake-on-LAN
+# packet is sent) and the resulting state change carries no context at all.
+#
+# Confirmed on four restarts: 2026-10-15 10:52, 10-20 14:08, 10-27 19:02,
+# 10-29 17:05. In the last of those, with pyatv at debug, the Apple TV woke
+# 48s after HA came up and the TV followed 9.0s later.
+#
+# Four HA-side stimuli were each removed in isolation and the behaviour
+# survived every one:
+#   homekit.reload                       -> HomeKit bridge mDNS re-announce
+#   Bedroom Hub config entry reload      -> Harmony resuming an activity
+#   bedroom apple_tv entry reload        -> HA's pyatv connect waking it
+#   media_player.bedroom_tv removed from -> the HomeKit television accessory
+#     the Bedroom Bridge, then restarted
+# And pyatv was connected and heartbeating to the device for 50s BEFORE the
+# wake, so the connection cannot be what wakes it.
+#
+# The decisive observation: on 2026-10-29 both Apple TVs reconnected to HA's
+# HomeKit bridges inside the same 167ms - 10.3.1.44 (living room) to 11
+# bridges, 10.3.1.45 (bedroom) to 7 - and only the bedroom one woke. Every
+# stimulus HA emits is symmetric; only the response is asymmetric. So it is
+# device-side, and the real fix is Settings -> Remotes and Devices ->
+# Control TVs and Receivers -> Off on the bedroom Apple TV. Aaron has declined
+# that, because it also stops the Siri Remote powering the TV. Hence this.
+#
+# HOW IT TELLS A SPURIOUS TURN-ON FROM A REAL ONE
+# -----------------------------------------------
+# Two guards, and BOTH are needed:
+#
+#   1. No context. The spurious turn-on has user_id AND parent_id both null.
+#      Anything Aaron, Alexa or HomeKit asks for carries a context.
+#   2. Within 3 minutes of HA starting. Guard 1 alone is NOT sufficient: using
+#      the Siri Remote also wakes the Apple TV and CEC-powers the TV with no HA
+#      context whatsoever, and is indistinguishable by context alone. The time
+#      window is what makes this safe, and 3 minutes comfortably covers the
+#      ~60s observed while keeping the exposure small.
+#
+# Known false positive, accepted deliberately: picking up the Siri Remote
+# within 3 minutes of an HA restart will get the TV switched back off once.
+# Turning it on again works normally - this is mode: single and will have
+# finished. Both outcomes write a logbook entry so it is diagnosable.
+#
+# If the TV is ALREADY on when HA restarts (someone is watching), there is no
+# off->on transition, so wait_for_trigger simply times out and nothing happens.
+#
+# Only the TV is turned off, not the Apple TV. They are CEC-coupled in both
+# directions - observed powering down together 187ms apart on 2026-10-28 and
+# 0.57s apart on 10-27 - so switching the TV off puts the Apple TV back to
+# sleep as well.
+- id: bedroom_tv_suppress_restart_wake
+  alias: Bedroom TV - turn back off when a restart wakes it
+  description: >-
+    The bedroom Apple TV wakes itself on every HA restart and CEC-powers the TV
+    onto HDMI 2. HA does not cause it and cannot prevent it, so this undoes it:
+    within 3 minutes of HA starting, a turn-on carrying no HA context is treated
+    as the spurious one and switched back off. A turn-on with a context, or one
+    outside that window, is left alone.
+  mode: single
+  triggers:
+  - trigger: homeassistant
+    event: start
+  conditions: []
+  actions:
+  - wait_for_trigger:
+    - trigger: state
+      entity_id: media_player.bedroom_tv
+      to: 'on'
+    timeout: '00:03:00'
+    continue_on_timeout: false
+  - choose:
+    - alias: No context - the Apple TV's CEC wake, so undo it
+      conditions:
+      - condition: template
+        value_template: >-
+          {{ wait.trigger.to_state.context.user_id is none
+             and wait.trigger.to_state.context.parent_id is none }}
+      sequence:
+      # The TV has only just finished booting - its state goes to 'on' when
+      # webostv manages a websocket, so it is reachable - but give it a moment
+      # before asking it to power down again.
+      - delay: '00:00:05'
+      - action: media_player.turn_off
+        target:
+          entity_id: media_player.bedroom_tv
+      - action: logbook.log
+        data:
+          name: Bedroom TV
+          entity_id: media_player.bedroom_tv
+          message: >-
+            Turned back off. Came on with no HA context within 3 min of startup,
+            which is the bedroom Apple TV's CEC wake. Cause is device-side; see
+            automations/bedroom_tv_suppress_restart_wake.yaml.
+    default:
+    - action: logbook.log
+      data:
+        name: Bedroom TV
+        entity_id: media_player.bedroom_tv
+        message: >-
+          Came on shortly after startup but WITH an HA context, so someone asked
+          for it. Left alone.
