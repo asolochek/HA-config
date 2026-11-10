@@ -266,8 +266,23 @@
                     }
                   },
                   "header": {
-                    "icon": "mdi:thermostat"
+                    "icon": "mdi:thermostat",
+                    "toggle": {
+                      "entity": "climate.thermostat"
+                    }
                   }
+                },
+                {
+                  "type": "tile",
+                  "entity": "climate.thermostat",
+                  "icon": "mdi:home-thermometer",
+                  "vertical": false,
+                  "features": [
+                    {
+                      "type": "target-temperature"
+                    }
+                  ],
+                  "features_position": "bottom"
                 },
                 {
                   "type": "custom:room-card",
@@ -615,11 +630,6 @@
                           "entity": "light.laundry_room_light",
                           "name": "Ceiling",
                           "template": "light_template"
-                        },
-                        {
-                          "entity": "fan.litter_box_fan",
-                          "name": "Fan",
-                          "template": "fan_template"
                         }
                       ]
                     }
@@ -1223,11 +1233,6 @@
                           "name": "Air Conditioner",
                           "state_color": true,
                           "template": "ac_template"
-                        },
-                        {
-                          "entity": "switch.cat_bed",
-                          "template": "light_template",
-                          "name": "Cat Bed"
                         }
                       ]
                     },

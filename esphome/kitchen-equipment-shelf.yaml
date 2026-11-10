@@ -1,0 +1,13 @@
+substitutions:
+  name: kitchen-equipment-shelf-plug
+  friendly_name: Kitchen Equipment Shelf
+  room: "Kitchen"
+  hostname: plug-kitchen-equipment-shelf
+  device_description: "Kitchen Equipment Shelf Plug"
+  throttle_average: 1s
+
+
+packages:
+  device_base: !include common/sonoff_s31.yaml
+
+

@@ -45,3 +45,4 @@ zigbee2mqtt/fw-update-backup-*/
 /docker/
 # Scratch backup of dashboards.yaml kept for reference, not config
 dashboards.yaml.with-dead-code
+config.toml

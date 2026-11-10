@@ -400,9 +400,6 @@ cards:
         - entity: light.laundry_room_light
           name: Ceiling
           template: light_template
-        - entity: fan.litter_box_fan
-          name: Fan
-          template: fan_template
     info_entities:
       - entity: binary_sensor.back_door_contact
         show_icon: true
@@ -425,8 +422,6 @@ cards:
             show_icon: true
           - entity: sensor.laundry_machine_plug_power
             name: Laundry Machine
-          - entity: sensor.litter_box_fan_power
-            name: Litter Box Fan
 
 
 

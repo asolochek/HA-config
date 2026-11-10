@@ -21,14 +21,6 @@ logger:
 #    custom_components.nut: debug
     custom_components.pyscript: info
     custom_components.pyscript.file.relative_humidity_correction: info
-    # TEMPORARY 2026-09-19: tracking down what turns the bedroom TV on during
-    # updates/restarts. Automation 'Turn on Bedroom TV' sends a wake-on-LAN
-    # magic packet whenever anything calls media_player.turn_on on it, so the
-    # caller is what matters. Unlike logger.set_level, these survive a restart.
-    # Remove once identified - webostv debug is chatty.
-    homeassistant.components.webostv: debug
-    homeassistant.components.wake_on_lan: debug
-    aiowebostv: debug
 
   # Drop the webOS reconnect heartbeat. These loggers are at debug for the
   # bedroom-TV investigation, but while a TV is off aiowebostv emits a
