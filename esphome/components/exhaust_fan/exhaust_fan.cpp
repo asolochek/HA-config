@@ -42,10 +42,15 @@ void ExhaustFan::setup() {
 
 void ExhaustFan::dump_config() {
   ESP_LOGCONFIG(TAG, "Exhaust Fan:");
-  ESP_LOGCONFIG(TAG, "  Temperature Sensor: %s", this->temperature_sensor_->get_name().c_str());
-  ESP_LOGCONFIG(TAG, "  Humidity Sensor: %s", this->humidity_sensor_->get_name().c_str());
-  ESP_LOGCONFIG(TAG, "  External Temperature Sensor: %s", this->external_temperature_sensor_->get_name().c_str());
-  ESP_LOGCONFIG(TAG, "  External Humidity Sensor: %s", this->external_humidity_sensor_->get_name().c_str());
+  ESP_LOGCONFIG(TAG, "  Temperature Sensor: %s", LOG_STR_ARG(this->temperature_sensor_->get_log_name()));
+  ESP_LOGCONFIG(TAG, "  Humidity Sensor: %s", LOG_STR_ARG(this->humidity_sensor_->get_log_name()));
+  // The external pair is optional (both or neither, enforced in __init__.py).
+  if (this->external_temperature_sensor_ != nullptr && this->external_humidity_sensor_ != nullptr) {
+    ESP_LOGCONFIG(TAG, "  External Temperature Sensor: %s",
+                  LOG_STR_ARG(this->external_temperature_sensor_->get_log_name()));
+    ESP_LOGCONFIG(TAG, "  External Humidity Sensor: %s",
+                  LOG_STR_ARG(this->external_humidity_sensor_->get_log_name()));
+  }
   ESP_LOGCONFIG(TAG, "  Temperature: %.1f°F", c_to_f(this->get_temperature()));
   ESP_LOGCONFIG(TAG, "  Humidity: %.1f%%", this->get_humidity());
   ESP_LOGCONFIG(TAG, "  Dewpoint: %.1f°F", c_to_f(this->get_dewpoint()));
@@ -117,7 +122,7 @@ void ExhaustFan::set_stage2_clear_dp(float stage2_clear_dp) {
 
 void ExhaustFan::set_baseline_offset(float baseline_offset) {
   this->baseline_offset_ = baseline_offset;
-  ESP_LOGI(TAG, "Baseline Offset: %.1f", this->baseline_offset_);
+  ESP_LOGI(TAG, "Baseline Offset: %.1f", baseline_offset);
 
   this->dump_config();
   this->update();
@@ -133,7 +138,7 @@ void ExhaustFan::set_hysteresis(float hysteresis) {
 
 void ExhaustFan::set_min_humidity(float min_rh) {
   this->min_rh_ = min_rh;
-  ESP_LOGI(TAG, "Min RH: %.1f%%", this->min_rh_);
+  ESP_LOGI(TAG, "Min RH: %.1f%%", min_rh);
 }
 
 void ExhaustFan::enable_controller(void) { 

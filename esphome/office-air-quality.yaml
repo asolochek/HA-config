@@ -30,7 +30,7 @@ packages:
   tvoc: !include common/sgp30.yaml
 
 
-# light: 
+# light:
 #   - id: !extend neopixel_led
 #     rmt_channel: 0
 
@@ -62,10 +62,11 @@ sensor:
 
 display:
   - id: !extend ${display_id}
-    height: ${st7789_height}
-    width: ${st7789_width}
-    offset_height: ${st7789_offset_height}
-    offset_width: ${st7789_offset_width}
+    dimensions:
+      height: ${st7789_height}
+      width: ${st7789_width}
+      offset_height: ${st7789_offset_height}
+      offset_width: ${st7789_offset_width}
     rotation: ${st7789_rotation}
     reset_pin:
       ignore_strapping_warning: true

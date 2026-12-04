@@ -120,9 +120,9 @@
     # brightness stayed put. Hence separate_turn_on_commands: true on the Living
     # Room AL zone, so set_level runs as well as this.
     #
-    # The "- 3.0" is NOT a bug: HA passes color_temp as integer mireds, 3000K
-    # arrives as 333, 1000000/333 overshoots to 3003.003, and subtracting 3 lands
-    # it back on 3000 exactly.
+    # Uses color_temp_kelvin, which HA passes exactly (3000K arrives as 3000).
+    # The old mireds variable (color_temp) was an integer, so 3000K came through
+    # as 333 and needed a "- 3.0" fudge to land back on 3000.
     #
     # Brightness is deliberately NOT sent here. WLED preserves its master
     # brightness across a colour change, and sending a guess would fight the
@@ -130,7 +130,7 @@
     set_temperature:
     - variables:
         was_manual: "{{ is_state('input_boolean.living_room_manual_color','on') }}"
-        ct_k: "{{ '%.0f' | format((1000000.0 / color_temp) - 3.0 | float(0)) }}"
+        ct_k: "{{ color_temp_kelvin | int }}"
     - action: input_number.set_value
       data:
         value: "{{ ct_k }}"
@@ -178,11 +178,13 @@
     supports_transition: '{{ true }}'
 
     # Exactly one of these reports a value at a time - see the header.
-    temperature: >-
+    # The helper already holds kelvin (set_temperature writes it), so report it
+    # as-is. An unavailable helper reports no colour temp rather than a guess.
+    temperature_kelvin: >-
       {% if is_state('input_boolean.living_room_manual_color', 'on') %}
       {{ none }}
       {% else %}
-      {{ 1000000 / (states('input_number.living_room_ceiling_color_temp') | float(300)) }}
+      {{ states('input_number.living_room_ceiling_color_temp') | float(none) }}
       {% endif %}
     hs: >-
       {% if is_state('input_boolean.living_room_manual_color', 'on') %}

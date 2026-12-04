@@ -18,7 +18,7 @@ packages:
 light:
   - id: ${neopixel_id}
     platform: esp32_rmt_led_strip
-    rgb_order: ${order}
+    channel_colors: ${order}
     chipset: ${chipset}
 #    rmt_channel: ${channel}
     pin: 

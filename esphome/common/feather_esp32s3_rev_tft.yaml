@@ -1,7 +1,6 @@
 substitutions:
   board_type: adafruit_feather_esp32s3_tft
   display_id: display_id
-  display_model: TTGO TDisplay 135x240
   st7789_cs_pin: GPIO42
   st7789_dc_pin: GPIO40
   st7789_reset_pin: GPIO41
@@ -17,15 +16,22 @@ packages:
   display: !include st7789v.yaml
 
 
+# Chip-level settings for this board, from bathroom-fan's boot log (2026-12-04):
+#   flash_chip: the flash matches the generic driver; drop the vendor drivers.
+esp32:
+  framework:
+    advanced:
+      flash_chip: generic
+
+
 display:
   - id: !extend ${display_id}
-    power_supply: ${st7789_ps}  
-    backlight_pin:
-      number: ${st7789_backlight_pin}
-      ignore_strapping_warning: true
     show_test_card: false
 
 
+# GPIO7 powers the TFT (and the STEMMA QT port). mipi_spi has no power_supply
+# option, so this stays on by itself: enable_on_boot requests power at setup
+# and nothing ever releases it.
 power_supply:
   - id: ${st7789_ps}
     pin: 

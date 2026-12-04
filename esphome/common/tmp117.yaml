@@ -1,0 +1,23 @@
+substitutions:
+  climate_throttle_average: 10s
+
+defaults:
+  update_interval: 1s
+  temperature_id: temperature
+  temperature_name: "Temperature"
+  i2c_address: "0x48"
+  i2c_bus_id: bus_a
+
+sensor:
+  - platform: tmp117
+    id: ${temperature_id}
+    name: ${temperature_name}
+    i2c_id: ${i2c_bus_id}
+    address: ${i2c_address}
+    update_interval: ${update_interval}
+    filters:
+      - throttle_average: ${climate_throttle_average}
+      - filter_out: nan
+      # - exponential_moving_average:
+      #     alpha: 0.1
+      #     send_every: 1

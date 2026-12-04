@@ -24,6 +24,21 @@ packages:
       ignore_strapping_warning: "true"
 
 
+# Chip-level settings for the QT Py ESP32 (ESP32-PICO-V3-02, rev 3.x), from the
+# boot-log suggestions on office-air-quality (2026-12-04):
+#   flash_chip: the flash matches the generic driver; drop the vendor drivers.
+#   minimum_chip_revision: drop the workarounds for pre-3.0 silicon.
+#   sram1_as_iram: +40KB IRAM. Needs a bootloader from ESP-IDF 5.1 or later; a
+#     unit with an older one will not boot, and OTA never updates the
+#     bootloader, so flash such a unit over USB once.
+esp32:
+  framework:
+    advanced:
+      flash_chip: generic
+      minimum_chip_revision: "3.0"
+      sram1_as_iram: true
+
+
 spi:
   clk_pin: 
     number: ${spi_sck_pin}

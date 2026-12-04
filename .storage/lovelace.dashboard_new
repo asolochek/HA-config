@@ -434,8 +434,11 @@
                   "visibility": [
                     {
                       "condition": "state",
-                      "entity": "sensor.probe_1000edad_combustion_prediction_state_1000edad",
-                      "state_not": "unavailable"
+                      "entity": "sensor.predictive_thermometer_core_temperature",
+                      "state_not": [
+                        "unavailable",
+                        "unknown"
+                      ]
                     }
                   ],
                   "cards": [
@@ -447,16 +450,26 @@
                       "show_state": true,
                       "entities": [
                         {
-                          "entity": "sensor.probe_1000edad_combustion_ambient_temperature_1000edad",
+                          "entity": "sensor.predictive_thermometer_ambient_temperature",
                           "name": "Oven"
                         },
                         {
-                          "entity": "sensor.probe_1000edad_combustion_surface_temperature_1000edad",
+                          "entity": "sensor.predictive_thermometer_surface_temperature",
                           "name": "Surface"
                         },
                         {
-                          "entity": "sensor.probe_1000edad_combustion_core_temperature_1000edad",
+                          "entity": "sensor.predictive_thermometer_core_temperature",
                           "name": "Core"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "entities",
+                      "entities": [
+                        {
+                          "entity": "number.kitchen_predictive_thermometer_cooking_target_temperature",
+                          "name": "Target temperature",
+                          "icon": "mdi:thermometer-check"
                         }
                       ]
                     },
@@ -465,8 +478,8 @@
                       "conditions": [
                         {
                           "condition": "state",
-                          "entity": "sensor.probe_1000edad_combustion_prediction_state_1000edad",
-                          "state": "PREDICTING"
+                          "entity": "sensor.kitchen_predictive_thermometer_cooking_prediction_status",
+                          "state": "predicting"
                         }
                       ],
                       "card": {
@@ -477,15 +490,11 @@
                         "show_state": true,
                         "entities": [
                           {
-                            "entity": "sensor.probe_1000edad_combustion_prediction_setpoint_1000edad",
+                            "entity": "number.kitchen_predictive_thermometer_cooking_target_temperature",
                             "name": "Goal"
                           },
                           {
-                            "entity": "sensor.probe_1000edad_combustion_prediction_done_1000edad",
-                            "name": "% Done"
-                          },
-                          {
-                            "entity": "sensor.probe_1000edad_combustion_prediction_remaining_1000edad",
+                            "entity": "sensor.kitchen_predictive_thermometer_cooking_time_remaining",
                             "name": "Remaining"
                           }
                         ]
@@ -1817,6 +1826,10 @@
                     }
                   ],
                   "info_entities": [
+                    {
+                      "entity": "sensor.office_bench_temperature",
+                      "format": "precision1"
+                    },
                     {
                       "entity": "sensor.office_air_quality_humidity",
                       "format": "precision1"

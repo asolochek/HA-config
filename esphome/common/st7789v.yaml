@@ -1,18 +1,25 @@
 substitutions:
   display_id: st7789v_id
-  display_model: Custom
 
 
 defaults:
   update_interval: 0.5s
+  # Panel geometry in native (portrait) orientation. These match the old
+  # st7789v "TTGO TDisplay 135x240" model, which is the 1.14" 135x240 panel on
+  # the Adafruit Feather TFTs. Larger panels override them with !extend.
+  st7789_width: "135"
+  st7789_height: "240"
+  st7789_offset_width: "52"
+  st7789_offset_height: "40"
 
 
+# The backlight is driven by this PWM output and light, not by the display
+# component (mipi_spi has no backlight_pin).
 output:
   - platform: ledc
     id: backlight_output
-    pin: 
+    pin:
       number: ${st7789_backlight_pin}
-      allow_other_uses: true
 
 
 light:
@@ -23,23 +30,24 @@ light:
     default_transition_length: 0.1s
 
 
+# mipi_spi replaces the deprecated st7789v platform (removed in ESPHome 2027.5).
+# invert_colors matches the old driver, which always sent INVON.
 display:
-  - platform: st7789v
+  - platform: mipi_spi
     id: ${display_id}
-    model: ${display_model}
+    model: ST7789V
     data_rate: 2MHz
-    cs_pin: 
+    invert_colors: true
+    cs_pin:
       number: ${st7789_cs_pin}
-    dc_pin: 
+    dc_pin:
       number: ${st7789_dc_pin}
-    reset_pin: 
+    reset_pin:
       number: ${st7789_reset_pin}
-    backlight_pin: 
-      number: ${st7789_backlight_pin}
-      allow_other_uses: true
-#    height: ${st7789_height}
-#    width: ${st7789_width}
-#    offset_height: ${st7789_offset_height}
-#    offset_width: ${st7789_offset_width}
+    dimensions:
+      width: ${st7789_width}
+      height: ${st7789_height}
+      offset_width: ${st7789_offset_width}
+      offset_height: ${st7789_offset_height}
     rotation: ${st7789_rotation}
     update_interval: ${update_interval}

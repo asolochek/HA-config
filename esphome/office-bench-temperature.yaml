@@ -1,0 +1,17 @@
+substitutions:
+  name: office-bench-temperature
+  friendly_name: Office Bench Temperature
+  room: Office
+  hostname: bench-temperature-office
+  device_description: "Office Bench Temperature Monitor"
+  
+#  log_level: DEBUG
+  i2c_frequency: 100kHz
+  framework: "esp-idf"
+
+
+packages:
+  device_base: !include common/qtpy_esp32s3.yaml
+  temp_sensor: !include common/tmp117.yaml
+
+
