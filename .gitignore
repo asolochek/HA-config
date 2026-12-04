@@ -46,3 +46,6 @@ zigbee2mqtt/fw-update-backup-*/
 # Scratch backup of dashboards.yaml kept for reference, not config
 dashboards.yaml.with-dead-code
 config.toml
+
+# Local pre-change backups; can hold .storage copies (config entries carry credentials)
+/backups/
